@@ -1,5 +1,23 @@
 # Decomposition Agent Prompts
 
+## Orchestrator Procedure
+
+### Stage 1: Frame
+
+```
+PROBLEM: [What needs to be decomposed?]
+WHY DECOMPOSITION IS HARD: [What makes this non-obvious to break down?]
+GOAL: [What does a good decomposition enable? Parallel work? Clarity? Prioritization?]
+```
+
+### Stage 2: Spawn 3 decomposition agents
+
+Pick strategies with `DECK decompositions --question "<the problem>"` (or `DECK decompositions` / `--set <id>`). Launch all 3 in **one message**, model tier `strong`, using Standard Decomposition Agent below. Each agent decomposes with its strategy alone into 3–7 pieces, flags parallel work, names the hardest piece and blind spots, and gives each piece a first concrete action (exact command, query, or config line for technical work).
+
+### Stage 3: Synthesize (yours)
+
+Follow Synthesis below (overlay, conflict, blind spots, compose).
+
 ## Standard Decomposition Agent
 
 ```

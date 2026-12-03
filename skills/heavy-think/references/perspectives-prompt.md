@@ -5,9 +5,68 @@ general prompt comes first. The review variant (severity, a reviewer prompt, a v
 below it, for when the ASK is review.
 
 ## Contents
+- Orchestrator Procedure (Stages 1–4, Review, Escalation)
 - Perspective prompt
 - Synthesis
 - Review variant: Severity, Reviewer prompt, Verifier prompt, Synthesis (review), Re-review
+
+## Orchestrator Procedure
+
+Read one subject (question, decision, plan, draft, codebase, diff, message, product) through several lenses at once and answer the ASK.
+
+### Stage 1: Frame
+
+```
+SUBJECT: [What we're looking at, and where: text, paths, URL, diff command, or summary]
+ASK: understand | evaluate | advise | review | explain
+CONTEXT: [Who it's for, what's at stake, what's fixed]
+```
+
+| ASK | The user wants | Synthesis ends in |
+|-----|----------------|-------------------|
+| understand | see the subject more fully | map of what each lens sees, agreements/clashes, blind spots |
+| evaluate | how good it is or how it compares | strengths and weaknesses by lens, overall read with reasons |
+| advise | what to do | recommendation, accepted trade-off, strongest dissenting lens and why |
+| review | problems in an existing artifact | findings ranked by severity + verdict against a stated bar |
+| explain | explanations for different audiences | one explanation per audience and what each uniquely needs |
+
+Infer the ASK and state it; ask the user only if it cannot be inferred.
+
+### Stage 2: Seat the lenses
+
+Seat 3 lenses by default (4–5 for broad subjects), always with `--no-technique`. Deal from a matching preset, a fitted deal, or custom `--lenses` (real stakeholders around the subject work best). Pick lenses that disagree. For `review`, start from a review preset below.
+
+### Stage 3: Spawn
+
+Launch all lenses in **one message**, model tier `strong`, using Perspective prompt below. Pass the same subject, ASK, context, and each lens's `delivers` and `instruments`. For large subjects, pass paths or a command instead of pasting full text.
+
+### Stage 4: Synthesize (yours)
+
+Follow Synthesis below: agreements, disagreements and their underlying values, singletons, blind spots, then answer the ASK in the Stage 1 table shape. Weigh competing concerns by reason ("on-call load matters more than lock-in at three people"), not by lens name. Verify any claim that changes the answer before relying on it (read the line, open the source, or for high stakes spawn a fresh agent to refute it).
+
+### Review (when ASK is `review`)
+
+Use when an artifact must pass a bar (merge, publish, approval). For a routine code diff, `/code-review` is cheaper.
+
+- **Frame adds** `BAR` (what passes) and `OUT OF SCOPE`. Measure severity against `BAR`.
+- **Presets** (`DECK presets` lists seats; review presets never seat a wildcard):
+
+  | Artifact | Preset |
+  |----------|--------|
+  | Code change | `code-review` |
+  | Design doc, RFC, architecture | `design-review` |
+  | Project plan, roadmap | `plan-review` |
+  | Proposal, written decision | `proposal-review` |
+  | Doc, essay, README, post | `writing-review` |
+  | UI, flow, onboarding | `ux-review` |
+  | Prompt, skill, spec, policy | `prompt-review` |
+
+- Follow Review variant below: findings require evidence, verify `CRITICAL` and `HIGH` findings before the verdict, and issue `PASS`, `PASS WITH FIXES`, `REVISE`, or `REJECT`. Review; do not rewrite unless asked.
+
+### Escalation
+
+- Lenses split on a decisive question → escalate that question to Debate (`references/team-debate.md`).
+- Need options rather than opinions → Brainstorm. Stuck → Unstick.
 
 Every lens prompt carries the lens's `instruments` from the deal (or, for a custom lens, the default
 `deck.py` prints) and the tools paragraph below. The instruments are what make a lens change the work

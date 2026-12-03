@@ -1,10 +1,57 @@
 # Brainstorm agent prompts
 
 ## Contents
+- Orchestrator Procedure (Stages 1–5 and Escalations)
 - Standard Brainstorm Agent (Stage 3)
 - Cross-Pollinate Agent (Stage 3b)
 - Stress Test Agent (Stage 5): Red Team, Pre-Mortem
 - Prompt Customization Notes
+
+## Orchestrator Procedure
+
+Parallel agents explore the same problem through different lenses. Insight comes from the collision, not consensus.
+
+### Stage 1: Frame
+
+```
+PROBLEM: [One sentence: what are we trying to figure out?]
+CONSTRAINTS: [What's fixed? Budget, timeline, team size, tech stack...]
+SUCCESS LOOKS LIKE: [How will we know a good answer when we see it?]
+MODE: scan (3 agents, breadth-first) | deep (up to 5 agents, depth-first)
+```
+
+### Stage 2: Deal the cards
+
+Choose 3–5 lenses that collide productively (tension, not redundancy). Start from the preset whose shape fits (`DECK presets`), deal with `--question`, and inspect the panel: if an essential lens (customer, money, calendar) is missing, add it with `--lenses` instead of re-dealing.
+
+### Stage 3: Spawn parallel agents
+
+Launch all agents (up to 5) in **one message**, model tier `strong`, using Standard Brainstorm Agent below. Pass each agent the same problem plus its card (`lens`, `delivers`, `instruments`, and `technique`; omit the technique line under `--no-technique`).
+
+### Stage 3b (optional): Cross-pollinate
+
+In deep mode, or when wave 1 returns K separate lists, run one ring wave (1→2, 2→3, …, last→1) using Cross-Pollinate Agent below. Each agent builds on its neighbor's output through its own lens and names parent ideas. Costs K extra calls.
+
+### Stage 4: Synthesize (yours)
+
+Synthesize yourself; do not delegate synthesis.
+
+1. **Map**: territory covered, overlap vs divergence.
+2. **Collide**: direct contradictions between lenses (highest-value insights).
+3. **Extract surprises**: ideas emerging from combining outputs (with Stage 3b, builds with parents from two lenses).
+4. **Second-order cascade**: trace the strongest ideas two steps ahead.
+5. **Score before ranking**: rate top candidates (baselines included) against `references/rubric.md` (`creative` for ideation, `decision` for anything that ships/runs). Keep scores internal; a winning baseline is a valid answer.
+6. **Converge**: key insights ranked by surprise → recommendation with top picks developed (what, why, first step) → **the rest of the idea set** one line each, grouped by cause/area, including baselines and plain-answer ideas → tensions as conditions → what to stop doing. A stress test (Stage 5) amends ideas; it never shrinks the set.
+
+### Stage 5 (optional): Stress test
+
+For high stakes, spawn 1–2 agents to attack the synthesis using Red Team or Pre-Mortem below.
+
+### Escalations
+
+- **Full Council (`/council full`)**: 5–12 perspectives, multi-round file-based cross-pollination, blind-judged shortlist, resumable on disk, no live-team transport needed (`../council/SKILL.md`).
+- **Team Brainstorm**: live named members compounding on a shared board (`references/team-brainstorm.md`).
+- **Swarm**: you as `director` write direction cards, an `other-family` manager checks outputs against cards, and `fast` workers take one card each (needs a live-team transport that supports it; see agent-ops Swarm section).
 
 ## Standard Brainstorm Agent
 

@@ -1,5 +1,26 @@
 # Unsticking Agent Prompts
 
+## Orchestrator Procedure
+
+### Stage 1: Name the stuckness
+
+```
+PROBLEM: [What are you trying to do?]
+WHY STUCK: [What's blocking? Every option feels wrong? Going in circles? Can't see the next step?]
+WHAT YOU'VE TRIED: [What approaches have been attempted or considered?]
+```
+
+### Stage 2: Spawn 3 reframe agents
+
+Pick reframes with `DECK reframes --question "<why they are stuck>"` (or `DECK reframes` / `--set <id>`). Add two more for deeper stuckness (at most 6 in flight). Launch all in **one message**, model tier `strong`, using Standard Unstick Agent below. Agents reframe only; they do not solve the problem.
+
+### Stage 3: Synthesize (yours)
+
+1. **Which reframe unlocks movement?** Pick the one that makes the next step most obvious, not the cleverest.
+2. **Can reframes combine?** Combine two when together they reveal more than either alone.
+3. **What is the actual trap?** An underlying assumption surfaced by multiple agents is the real blockage.
+4. **Recommend**: the working reframe, the next concrete step, and what to watch out for.
+
 ## Standard Unstick Agent
 
 ```
