@@ -1,10 +1,11 @@
 ---
 name: arena
 description: >-
-  Run a single-elimination tournament of N sub-agents (default 16, --quick for 8,
-  --full for 100) over one task, each with a distinct strategy card (reasoning mode,
-  workflow, strategy), with attack/defend/judge rounds and a post-final learn step.
-  Invoke with /arena when you want competing solutions fought out to one winner.
+  Explicit-only skill: invoke ONLY when the user explicitly runs /arena. Never
+  load or trigger automatically. Runs a single-elimination tournament of N
+  sub-agents (default 16, --quick for 8, --full for 100) over one task, each with
+  a distinct strategy card (reasoning mode, workflow, strategy), with
+  attack/defend/judge rounds and a post-final learn step.
 argument-hint: "[--agents N | --quick | --full] [--seed S] [--no-learn] <task>"
 disable-model-invocation: true
 ---
@@ -22,10 +23,10 @@ If blank or unexpanded, take the task from the user's most recent request in thi
 All bookkeeping runs through `bracket.py` in this skill's folder:
 
 ```bash
-python3 "${CLAUDE_SKILL_DIR}/bracket.py" <command>
+python3 "<skill-dir>/bracket.py" <command>
 ```
 
-Below, `ARENA` means that command. If `${CLAUDE_SKILL_DIR}` is unexpanded, use the skill's base directory path. State lives in `.arena/<run>/arena.json` in the current directory; commands after `init` find it via `.arena/LATEST`.
+Below, `ARENA` means that command (`<skill-dir>` is this skill's folder; Claude Code sets `${CLAUDE_SKILL_DIR}`). State lives in `.arena/<run>/arena.json` in the current directory; commands after `init` find it via `.arena/LATEST`.
 
 Prompt templates live in `references/prompts.md` and the scoring rubric in `rubric.md`. `bracket.py` freezes both into the run folder at `init`.
 
@@ -57,7 +58,7 @@ Sub-agents cannot see this conversation. Write a standalone `.arena/task.md` con
 - Done criteria, if stated.
 - If beating a prior answer: what the user disliked about it, in their words.
 
-If the task depends on external or changing facts (versions, APIs, prices, laws, recent events), research them once yourself with Parallax (`parallax call` via `sh()` in `eval` in `omp`, `mcp__claude_ai_Parallax__*` via `ToolSearch` in Claude Code), `web_search`, or `WebSearch`. Write findings with URLs under `## Facts gathered for this task`. Competitors do not search the web.
+If the task depends on external or changing facts (versions, APIs, prices, laws, recent events), research them once yourself with Parallax (`parallax call` via `sh()` in `eval` in `omp`, `parallax call` via `run_command` in `agy`, `mcp__claude_ai_Parallax__*` via `ToolSearch` in Claude Code), `web_search` (`omp`), `search_web` (`agy`), or `WebSearch` (Claude Code). Write findings with URLs under `## Facts gathered for this task`. Competitors do not search the web.
 
 Do not add unstated requirements or your own view of the right answer.
 
@@ -76,9 +77,9 @@ Omit `--baseline-file` if there is no baseline, and `--seed` for a random seed. 
 Drive the tournament with `ARENA next`. Every sub-agent phase follows the same pattern:
 
 1. Run `ARENA prompts <phase>` to write one brief per job and list remaining jobs.
-2. Run jobs in a **rolling pool** of at most `W` in flight (default 6), starting the next queued job as soon as one finishes. Each job is one `Agent` call in Claude Code (`subagent_type: general-purpose`) or `task` item in `omp` (omit `agent`, or `workpool` in `eval`):
-   - `description`: `arena <job id>`
-   - `prompt`: `Read <prompt path> and follow it exactly. It is your whole brief.`
+2. Run jobs in a **rolling pool** of at most `W` in flight (default 6), starting the next queued job as soon as one finishes. Each job is one fresh subagent call (`Agent` in Claude Code with `subagent_type: general-purpose`, `invoke_subagent` in `agy`, or `task` in `omp`/opencode, omitting `agent` or using `workpool` in `eval`):
+   - `description` (or `Role` in `agy`): `arena <job id>`
+   - `prompt` (or `Prompt` in `agy`): `Read <prompt path> and follow it exactly. It is your whole brief.`
 3. When all jobs finish, run `ARENA next`. If any output is missing, `prompts` lists only the missing jobs; rerun them once. If a job fails twice, write the single line `NO OUTPUT` to each of its output files (`ARENA check <phase>` lists them) and continue. A missing attack counts as no attacks; a missing solution loses its match; a judge that fails twice gets a third fresh run (never judge a match yourself).
 
 Phase sequence driven by `ARENA next`:

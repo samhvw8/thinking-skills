@@ -7,7 +7,7 @@ Optional: Personalized PageRank over the bank's links (--graph).
 
 Usage:
   uv run idea_search.py <bank-root> index                     # embed new or changed chunks
-  uv run idea_search.py <bank-root> search "<text>" [-k 30] [--type brick|card|lens|move] [--graph] [--rerank] [--json]
+  uv run idea_search.py <bank-root> search "<text>" [-k 30] [--type brick|card|lens|move] [--graph] [--rerank] [--rerank-cmd CMD] [--json]
   uv run idea_search.py <bank-root> like <brick-slug> [-k 10] [--other-fields] [--json]
 
 Chunks: a brick gives a signature view, a gloss view (title, description, the prose), one
@@ -22,9 +22,10 @@ The ranking is a shortlist for an LLM structure check, not a verdict. Bench on t
 (2026-11-03, 175 rows that were linked to an existing brick, query = the source quote only): hybrid
 recall@10 0.72, @30 0.81; one vector per file 0.51 @10; the graph step added nothing at @10, so it is
 off by default. Read a shortlist of 30, not 10. --rerank (a `fast`-tier call through the Claude Code
-CLI, Haiku; held-out 72 rows): recall@1 0.39 -> 0.53. Without that CLI, skip --rerank.
+CLI by default, Haiku; override with --rerank-cmd or IDEA_RERANK_CMD; held-out 72 rows): recall@1 0.39 -> 0.53.
 
 IDEA_LLAMA_SERVER  llama-server binary (default: newest llama.cpp mise has installed, then PATH)
+IDEA_RERANK_CMD    override command for --rerank (reads prompt from stdin, or substitutes {prompt}/{model})
 """
 from __future__ import annotations
 
@@ -475,7 +476,7 @@ class Index:
         return out[:k]
 
 
-# --rerank runs through the Claude Code CLI (`claude -p`); its `fast` tier is Haiku.
+# --rerank defaults to the Claude Code CLI (`claude -p`, `fast` tier Haiku); override via --rerank-cmd / IDEA_RERANK_CMD.
 RERANK_MODEL = "claude-haiku-5-5"
 RERANK_PROMPT = """You match a passage from a new source to an existing idea brick in a bank.
 A brick is a structure named by the job it does: input, output, objective, constraint. Fields rename the same
@@ -512,11 +513,40 @@ def apply_rerank(reply: str, slugs: list[str]) -> list[str]:
     return head + [a for a in slugs if a not in head]
 
 
-def llm_rerank(idx: "Index", query: str, slugs: list[str], model: str = RERANK_MODEL) -> list[str]:
-    """One headless Claude Code call (`claude -p`), no tools. Bench (held-out 72 rows): recall@1
-    0.389 -> 0.528, about $0.002 per search with Claude Code's Haiku."""
+def llm_rerank(idx: "Index", query: str, slugs: list[str], model: str = RERANK_MODEL,
+               rerank_cmd: str | None = None) -> list[str]:
+    """One headless LLM call, no tools (defaults to Claude Code `claude -p`; override via --rerank-cmd or IDEA_RERANK_CMD).
+    Bench (held-out 72 rows): recall@1 0.389 -> 0.528, about $0.002 per search with Claude Code's Haiku."""
     env = {k: v for k, v in os.environ.items() if k != "CLAUDECODE"}
-    r = subprocess.run(["claude", "-p", rerank_prompt(idx, query, slugs), "--model", model, "--output-format", "json",
+    prompt = rerank_prompt(idx, query, slugs)
+    cmd_spec = rerank_cmd if rerank_cmd is not None else os.environ.get("IDEA_RERANK_CMD")
+    if cmd_spec:
+        tokens = shlex.split(cmd_spec)
+        if not tokens:
+            raise ValueError("empty rerank command")
+        has_prompt_placeholder = any("{prompt}" in t for t in tokens)
+        argv = [t.replace("{prompt}", prompt).replace("{model}", model) for t in tokens]
+        stdin_text = None if has_prompt_placeholder else prompt
+        r = subprocess.run(argv, input=stdin_text, capture_output=True, text=True, timeout=300, env=env,
+                           cwd=tempfile.gettempdir())
+        r.check_returncode()
+        stdout = r.stdout or ""
+        try:
+            data = json.loads(stdout)
+        except json.JSONDecodeError:
+            return apply_rerank(stdout, slugs)
+        if isinstance(data, list):
+            data = next((e for e in reversed(data) if isinstance(e, dict) and e.get("type") == "result"), {})
+        if isinstance(data, dict) and "result" in data:
+            return apply_rerank(str(data.get("result", "")), slugs)
+        return apply_rerank(stdout, slugs)
+
+    if not shutil.which("claude"):
+        raise FileNotFoundError(
+            "claude CLI not found on PATH; install Claude Code, set IDEA_RERANK_CMD / --rerank-cmd "
+            "(reads prompt from stdin or substitutes {prompt}), or omit --rerank"
+        )
+    r = subprocess.run(["claude", "-p", prompt, "--model", model, "--output-format", "json",
                         "--max-budget-usd", "0.2",  # Claude Code tool names below
                         "--disallowedTools", "Bash", "Read", "Write", "Edit", "Grep", "Glob", "WebFetch",
                         "WebSearch", "Skill", "Agent", "Task", "--setting-sources", "project,local",  # Claude Code
@@ -540,6 +570,8 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--graph", action="store_true", help="add Personalized PageRank over the links (no gain measured yet)")
     s.add_argument("--rerank", action="store_true",
                    help=f"reorder the brick shortlist by structure with one {RERANK_MODEL} call (~$0.002)")
+    s.add_argument("--rerank-cmd", default=None,
+                   help="override the default Claude Code 'claude -p' rerank command (or set IDEA_RERANK_CMD; reads prompt from stdin or {prompt})")
     s.add_argument("--json", action="store_true")
     lk = sub.add_parser("like", help="bricks whose signature is close to this brick's")
     lk.add_argument("slug")
@@ -562,7 +594,7 @@ def main(argv: list[str] | None = None) -> int:
         if a.rerank:
             brick_rows = [r for r in res if r["type"] == "Brick"]
             try:
-                order = llm_rerank(idx, a.query, [r["slug"] for r in brick_rows])
+                order = llm_rerank(idx, a.query, [r["slug"] for r in brick_rows], rerank_cmd=a.rerank_cmd)
             except (OSError, ValueError, subprocess.SubprocessError) as e:
                 print(f"idea_search: RERANK FAILED ({e.__class__.__name__}: {e}); showing the fused order", file=sys.stderr)
             else:

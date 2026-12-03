@@ -12,6 +12,7 @@ produced. You facilitate. You never add ideas of your own: provocations come fro
 taste never enters the pool.
 
 What the user typed after `/council`: `$ARGUMENTS`
+If blank or literal `$ARGUMENTS`, take the topic from the user's message.
 
 ## Pick the mode
 

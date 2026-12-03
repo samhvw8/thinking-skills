@@ -1530,7 +1530,7 @@ def cmd_prompts(args):
         print("  %-26s %s" % (j["id"], j["prompt"]))
     if left:
         print("")
-        print("Each job is one Agent call: subagent_type general-purpose, description \"arena <job id>\",")
+        print("Each job is one fresh subagent call (description \"arena <job id>\"; use your harness's subagent tool: Agent in Claude Code, invoke_subagent in agy, task in omp/opencode),")
         print("prompt \"Read <prompt path> and follow it exactly. It is your whole brief.\"")
         print("Rolling pool: launch up to %d, and start the next queued job as soon as one finishes." % w)
     print("then: %s" % _cmd("next"))
