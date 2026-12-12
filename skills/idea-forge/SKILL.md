@@ -55,6 +55,11 @@ sources of candidates beat free association:
   `idea_index.py` are brick migrations waiting to be judged: keep the brick, move
   it to a new field or role. Judge each by structure before it becomes a
   variant.
+- **Lego cuts & cross-field atlas.** When a recipe brick is too coarse to swap
+  cleanly, cut it across lenses with `../brick-cut/SKILL.md` first. When the
+  bank is thin in a role or stuck in one field's vocabulary, run
+  `../concept-atlas/SKILL.md` (Brief or Drill-down mode) to pull 3–5 distant
+  structural twins and their analogy breaks before mutating.
 
 Aim for breadth before ranking: 15-40 raw variants on a rich card is normal.
 Drop exact duplicates of the owner's variants but say which of theirs you also reached.

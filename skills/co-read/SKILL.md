@@ -143,6 +143,7 @@ Details in `references/session-close.md`.
 
 ## References
 
+- `../brick-cut/SKILL.md` & `../concept-atlas/SKILL.md` *(optional)*: use `brick-cut` when a core brick needs deeper multi-lens splitting, and offer `concept-atlas` when the source leans on an unfamiliar foundational concept worth mapping across fields with a Wikipedia-last learning ladder.
 - `references/brief.md`: the brief template, rules and one illustrated example.
 - `references/deep.md`: the full step table with "Claude must not", the hint
   ladder, the mutation duel and kill-test rules.

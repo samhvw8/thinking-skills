@@ -38,6 +38,10 @@ Bricks live in `bricks/`, one per file (`type: Brick`). A card records one
 source and the bricks its recipe uses. A lens records a way of seeing. A move
 records how one source changed another source's bricks.
 
+For the multi-lens cutting method itself (`cut: <lens>`, job-named sub-bricks,
+`fails_when`), use `../brick-cut/SKILL.md` when installed; `idea-bank` owns
+storage, YAML schema, indexing, search, and commits.
+
 ## The owner
 
 The **owner** is the person whose bank this is: the one the idea skills read,

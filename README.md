@@ -17,6 +17,8 @@ other, and pressure-test a decision.
 | `idea-scout` | Sweeps the owner's scopes for sources that carry an idea gem and writes a short batch of triage cards pitched one step above what the owner knows; records votes and runs a monthly retro | One |
 | `co-read` | Reads one source together with the owner, idea-first: a brief by default, or a deep session where the owner does the generative steps and the agent guides and runs experiments | One |
 | `idea-present` | The `/idea-present [on\|off]` switch: in present mode the owner writes first in co-read, idea-forge and idea-scout; by default the agent does every step | None |
+| `brick-cut` | Breaks any concept, mechanism, system, paper, or workflow into job-named Lego bricks across multiple lenses (`cut: <lens>`), with field-neutral signatures and `fails_when` edges | One |
+| `concept-atlas` | Maps any concept across all disciplines: taxonomy tree, functional ontology graph, multi-lens Lego cuts, distant structural twins with analogy breaks, Wikipedia-last learning ladder, and 5-view HTML + SVG atlas | One |
 
 `heavy-think` is the core: `council`, `debate` and `creative` read its files (the
 perspective deck, the scoring rubric, the live protocol). Install them side by side.
@@ -36,7 +38,7 @@ chat language, presence default, compute, starting scopes) live in the bank's
 |-------|-----|
 | Claude Code, as a plugin | `/plugin marketplace add samhvw8/thinking-skills`, then `/plugin install thinking-skills@thinking-skills` |
 | Claude Code, Codex, Cursor, OpenCode and others | `npx skills add samhvw8/thinking-skills` |
-| [ccp](https://github.com/samhvw8/claude-code-profile) | `ccp install samhvw8/thinking-skills skills/heavy-think --link .` (list more `skills/<name>` to install several; for the idea skills: `skills/idea-bank skills/idea-mine skills/idea-forge skills/idea-scout skills/co-read skills/idea-present`) |
+| [ccp](https://github.com/samhvw8/claude-code-profile) | `ccp install samhvw8/thinking-skills skills/heavy-think --link .` (list more `skills/<name>` to install several; for the idea skills: `skills/idea-bank skills/idea-mine skills/idea-forge skills/idea-scout skills/co-read skills/idea-present skills/brick-cut skills/concept-atlas`) |
 | By hand | Copy the folders in `skills/` into your harness's skills folder (for example `~/.claude/skills/`), keeping them side by side |
 
 ## Worth knowing

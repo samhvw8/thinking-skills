@@ -66,10 +66,13 @@ That is useless for recombination, for three reasons this skill fixes:
    field's name and a migration row when the field or role is new, with
    `match_confidence` (`high`, `medium`, `low`). Create a new brick only when no
    signature matches.
-   When you split a brick into smaller bricks, list them in its `parts` with
-   `cut: <lens>` on each entry: the lens you split through (schema, "Parts and
-   links"). A second split through another lens adds a cut beside the first;
-   never replace or relabel the first cut.
+   When you split a brick into smaller bricks, apply `../brick-cut/SKILL.md` when
+   installed to cut across multiple lenses (`cut: <lens>`), and list them in
+   its `parts` with `cut: <lens>` on each entry (schema, "Parts and links"). A
+   second split through another lens adds a cut beside the first; never replace
+   or relabel the first cut. When an unfamiliar brick's aliases across distant
+   fields are unclear, consult `../concept-atlas/SKILL.md` (Brief mode) before
+   filling `names` and `migrations`.
 6. **Lenses and people.** When the view model already exists as a Lens, link it
    and add this card; when you see it a second time across sources, create the
    Lens. A Person file is optional, for authors whose bets recur.
