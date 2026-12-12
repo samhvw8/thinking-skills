@@ -1,11 +1,10 @@
-"""Tests for idea_search.py without a model: the embedder is replaced by hashed bag-of-words vectors.
-Run: uv run --with pytest --with pyyaml --with numpy pytest <this dir>"""
-import hashlib
+"""Tests for idea_search.py (pure stdlib BM25 + char-4gram TF-IDF, zero numpy/models).
+Run: uv run --with pytest --with pyyaml pytest <this dir>"""
 import importlib.util
+import json
 import shutil
 from pathlib import Path
 
-import numpy as np
 import pytest
 
 HERE = Path(__file__).parent
@@ -15,30 +14,8 @@ spec.loader.exec_module(S)
 BANK = HERE / "fixtures" / "bank"
 
 
-def fake_vec(text: str) -> np.ndarray:
-    v = np.zeros(64, np.float32)
-    for w in S.toks(text):
-        v[int(hashlib.md5(w.encode()).hexdigest(), 16) % 64] += 1
-    return v / max(np.linalg.norm(v), 1e-12)
-
-
-class FakeEmbedder:
-    calls = 0
-
-    def __enter__(self):
-        return self
-
-    def __exit__(self, *a):
-        pass
-
-    def embed(self, texts):
-        FakeEmbedder.calls += 1
-        return np.stack([fake_vec(t) for t in texts])
-
-
 @pytest.fixture
-def bank(tmp_path, monkeypatch):
-    monkeypatch.setattr(S, "Embedder", FakeEmbedder)
+def bank(tmp_path):
     dst = tmp_path / "bank"
     shutil.copytree(BANK, dst)
     S.ix.main([str(dst), "--write"])  # body signatures and Related blocks, as in a real bank
@@ -56,21 +33,20 @@ def test_chunks_skip_related_and_split_views(bank):
     assert sig["text"].startswith("- Input: signal")
 
 
-def test_index_is_incremental(bank):
-    FakeEmbedder.calls = 0
-    S.Index(bank)
-    assert FakeEmbedder.calls == 1 and (bank / S.CACHE).is_file()
-    S.Index(bank)
-    assert FakeEmbedder.calls == 1  # nothing changed, nothing embedded
-    p = bank / "bricks" / "fixed-basis-transform.md"
-    p.write_text(p.read_text().replace("fixed basis", "fixed cosine basis"))
-    assert S.Index(bank).embedded >= 1
+def test_index_writes_json_summary(bank):
+    idx = S.Index(bank, write_cache=False)
+    assert not (bank / S.CACHE).exists()
+    out = idx.write_summary()
+    assert out.is_file()
+    data = json.loads(out.read_text())
+    assert data["concepts"] == len(idx.concepts)
+    assert data["chunks"] == len(idx.chunks)
 
 
-def test_search_finds_brick_by_words(bank):
+def test_search_finds_brick_by_words_and_morphology(bank):
     idx = S.Index(bank)
-    q = "learn a basis so each signal is a sparse mix"
-    res = idx.search(S.Embedder().embed([S.QUERY.format(q)])[0], q, idx.mask(types={"Brick"}))
+    q = "learning dictionaries so signals mix sparsely"
+    res = idx.search(q, idx.mask(types={"Brick"}))
     assert res[0]["slug"] == "sparse-overcomplete-code"
     assert all(r["type"] == "Brick" for r in res)
 
@@ -79,14 +55,20 @@ def test_mask_removes_chunks(bank):
     idx = S.Index(bank)
     m = idx.mask(types={"Brick"}, keep=lambda c: c["slug"] != "sparse-overcomplete-code")
     q = "sparse coefficients"
-    res = idx.search(S.Embedder().embed([q])[0], q, m)
+    res = idx.search(q, m)
     assert "sparse-overcomplete-code" not in {r["slug"] for r in res}
 
 
 def test_bm25_prefers_rare_shared_word():
     b = S.BM25(["the cat sat", "the dog sat", "a dictionary of bricks"])
     s = b.scores("dictionary sat")
-    assert s.argmax() == 2
+    assert s.index(max(s)) == 2
+
+
+def test_tfidf_cosine_matches_subword_variants():
+    tf = S.TfidfCosine(["hysteretic memory loop", "orthogonal linear transform"])
+    s = tf.scores("hysteresis looping")
+    assert s[0] > s[1] and s[0] > 0
 
 
 def test_ppr_spreads_and_respects_drop():
@@ -122,3 +104,10 @@ def test_rerank_prompt_hides_fused_order(bank):
     idx = S.Index(bank)
     p = S.rerank_prompt(idx, "q", ["sparse-overcomplete-code", "fixed-basis-transform"])
     assert "`sparse-overcomplete-code`" in p and "- Input: signal" in p and '{"ranked"' in p
+
+
+def test_cli_prompt_flag_outputs_agent_packet(bank, capsys):
+    rc = S.main([str(bank), "search", "sparse coefficients", "--type", "brick", "--prompt"])
+    assert rc == 0
+    out = capsys.readouterr().out
+    assert "Candidate bricks" in out and "`sparse-overcomplete-code`" in out

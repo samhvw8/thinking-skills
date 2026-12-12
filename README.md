@@ -67,10 +67,10 @@ chat language, presence default, compute, starting scopes) live in the bank's
 - **Hand-offs to other skills** (for example `arena`, or `paper-appraisal`, `paper-download`,
   `paper-replicate` and `lead-researcher` in the idea skills) are suggestions; they apply only
   when those skills are installed.
-- **The idea bank's search runs a local embedding model.** `idea_search.py` starts llama.cpp's
-  `llama-server` with EmbeddingGemma (downloaded on first use; set `IDEA_LLAMA_SERVER` to the
-  binary). Its optional `--rerank` makes one call through the Claude Code CLI; without that CLI,
-  skip it. The index (`idea_index.py`) and the dealer are offline and need no model.
+- **The idea bank's search runs offline with zero external models.** `idea_search.py` uses
+  pure-Python BM25 plus char-4gram TF-IDF cosine (with `--prompt` emitting a shuffled
+  shortlist so the active agent judges structure in-context), and `idea_index.py` plus the
+  dealer are deterministic and offline.
 - **`ambition` needs real tools for Depth and its judge**: a shell, access to your data
   and checks it can run. In a plain chat it still writes the brief, and it says which
   checks stayed on paper. It suggests a bigger scope but never takes one.
@@ -84,8 +84,7 @@ cases; they are judged by a blind LLM judge in both orders, not by a script.
 approval gate, auto mode) with graders, a receipts check against the transcript, a
 blind judge pass and `run-all.sh` to run them headless; see
 [evals/ambition/README.md](evals/ambition/README.md). `python3 -m unittest discover -s
-skills/ambition/tests` checks ambition's dealer and deck. `uv run --with pytest --with pyyaml
---with numpy pytest skills/idea-bank/scripts skills/idea-mine/scripts` checks the idea bank's
+skills/ambition/tests` checks ambition's dealer and deck. `uv run --with pytest --with pyyaml pytest skills/idea-bank/scripts skills/idea-mine/scripts` checks the idea bank's
 index, search, dealer and quote checker on a synthetic fixture bank (no model, no network).
 `evals/agent-ops-split/` is the blind
 eval that split the agent-ops skill into a core and reference files (2026-11-18); its result is in

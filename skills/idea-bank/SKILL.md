@@ -141,27 +141,23 @@ other file's `migrations` and `cards`, and leave the removed file as
 ## Search the bank
 
 ```bash
-uv run <this skill's folder>/scripts/idea_search.py <bank-root> index                    # embed changed chunks
-uv run <this skill's folder>/scripts/idea_search.py <bank-root> search "<text>" --type brick [--rerank]
+uv run <this skill's folder>/scripts/idea_search.py <bank-root> index                    # write JSON summary cache
+uv run <this skill's folder>/scripts/idea_search.py <bank-root> search "<text>" --type brick [--prompt]
 uv run <this skill's folder>/scripts/idea_search.py <bank-root> like <brick> --other-fields
 ```
 
-`search` fuses EmbeddingGemma 2 vectors (several chunks per file: signature,
-gloss, names per field, migrations; card layers and rows) with BM25 and returns
-30 candidates. `like` ranks bricks by signature and shows topic similarity and
-shared fields beside it. It starts llama.cpp's `llama-server` for one command
-and stops it after (first index of the author's bank: about a minute on a laptop).
-Vectors are cached in `<bank-root>/.index/`, which is git-ignored derived data.
+`search` runs offline using pure-Python BM25 plus subword char-4gram TF-IDF cosine
+across multi-view chunks (signature, gloss, names per field, migrations; card layers
+and rows) with zero external model servers or numeric libraries. `like` ranks bricks
+by structural signature similarity and shows topic overlap and shared fields beside
+it. The JSON summary cache lives in `<bank-root>/.index/`, which is git-ignored
+derived data.
 
-The list is a shortlist, not an answer. Judge each candidate by structure
-before you link or merge it: measured on the author's bank, the correct brick
-was in the top 10 for 72% of real links and in the top 30 for 81%. `--rerank`
-reorders the brick shortlist by structure with one `fast`-tier model call
-(Claude Code CLI with Haiku, about $0.002; it needs that CLI): on held-out rows the
-right brick came first 53% of the time instead of 39%. Use it when a reader will
-look at only the first few rows (bulk mode); a model that reads all 30 does the
-same job itself. `--graph` adds Personalized PageRank over the links; no graph
-variant beat plain fusion on held-out rows at this bank size.
+The list is a shortlist, not an answer. Judge each candidate by structure before you
+link or merge it: read at least the top 10–30 candidates, or pass `--prompt` to emit
+a shuffled candidate packet (gloss, signature, `fails_when`) so the active agent
+ranks and categorizes candidates in-context without calling external LLM APIs.
+`--graph` adds Personalized PageRank over the links.
 
 ## Run the index
 
@@ -216,8 +212,8 @@ create a repo yourself.
 
 - `references/schema.md`: every type's frontmatter and body template, the gem
   taxonomy, the unpopularity diagnosis and the mutation operators.
-- `scripts/idea_search.py`: hybrid search; `scripts/test_idea_search.py`
-  tests it without a model. The numbers above were measured on the author's bank.
+- `scripts/idea_search.py`: offline BM25 + char-4gram TF-IDF search;
+  `scripts/test_idea_search.py` tests it on the fixture bank.
 - `scripts/idea_deal.py`: deals a hand (bricks, lenses, moves) for idea-forge's
   deal mode; `scripts/test_idea_deal.py` tests it.
 - `scripts/idea_index.py`: the index; `scripts/test_idea_index.py` and

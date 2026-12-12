@@ -60,7 +60,7 @@ signature), and what you could not get.
 1. Collect proposed bricks from all replies. Group by signature with the
    procedure in `brick-matching.md`; two subagents often name one structure twice.
    Run `idea_search.py <bank> index` first, then one `search ... --type brick
-   --rerank` per proposed brick, and read at least its top 10.
+   --prompt` per proposed brick, and judge the shortlisted candidates in-agent (read at least top 10–30).
 2. Rewrite card `bricks` lists to the merged slugs, then write or update the Brick
    files in the bank.
 3. **Normalize role tags and tensions** (schema "Bulk staging", step 2): run

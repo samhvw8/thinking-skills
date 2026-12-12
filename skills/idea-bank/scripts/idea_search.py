@@ -1,67 +1,42 @@
 # /// script
 # requires-python = ">=3.10"
-# dependencies = ["pyyaml>=6", "numpy>=1.26"]
+# dependencies = ["pyyaml>=6"]
 # ///
-"""Search an idea bank: EmbeddingGemma 2 vectors over several views per concept, fused with BM25.
-Optional: Personalized PageRank over the bank's links (--graph).
+"""Search an idea bank without external models: multi-view BM25 + char-4gram TF-IDF cosine,
+fused with Reciprocal Rank Fusion and optional Personalized PageRank (--graph).
 
 Usage:
-  uv run idea_search.py <bank-root> index                     # embed new or changed chunks
-  uv run idea_search.py <bank-root> search "<text>" [-k 30] [--type brick|card|lens|move] [--graph] [--rerank] [--rerank-cmd CMD] [--json]
+  uv run idea_search.py <bank-root> index                     # write lightweight JSON index summary
+  uv run idea_search.py <bank-root> search "<text>" [-k 30] [--type brick|card|lens|move] [--graph] [--prompt] [--json]
   uv run idea_search.py <bank-root> like <brick-slug> [-k 10] [--other-fields] [--json]
 
-Chunks: a brick gives a signature view, a gloss view (title, description, the prose), one
-view per field in `names`, one per migration paragraph and one for `# Where it fails`. A
-card gives its head, one chunk per layer section, one per Recipe, Raw and Mutations row.
-Lenses and moves are one chunk each. Generated `# Related` sections are never embedded: the
-graph step uses the links themselves.
+Chunks: a brick gives a signature view, a gloss view (title, description, prose), one view per
+field in `names`, one per migration paragraph and one for `# Where it fails`. A card gives its
+head, one chunk per layer section, and one per Recipe, Raw and Mutations row. Lenses and moves
+are one chunk each. Generated `# Related` sections are excluded: `--graph` uses the links directly.
 
-Vectors are cached in <bank-root>/.index/eg2.npz, keyed by the exact embedded text, so
-`index` embeds only what changed. The cache is derived data: keep it out of git.
-The ranking is a shortlist for an LLM structure check, not a verdict. Bench on the author's bank
-(2026-11-03, 175 rows that were linked to an existing brick, query = the source quote only): hybrid
-recall@10 0.72, @30 0.81; one vector per file 0.51 @10; the graph step added nothing at @10, so it is
-off by default. Read a shortlist of 30, not 10. --rerank (a `fast`-tier call through the Claude Code
-CLI by default, Haiku; override with --rerank-cmd or IDEA_RERANK_CMD; held-out 72 rows): recall@1 0.39 -> 0.53.
-
-IDEA_LLAMA_SERVER  llama-server binary (default: newest llama.cpp mise has installed, then PATH)
-IDEA_RERANK_CMD    override command for --rerank (reads prompt from stdin, or substitutes {prompt}/{model})
+Pass `--prompt` on `search` to print a shuffled candidate packet (gloss, signature, fails_when) so
+the calling agent judges and categorizes structure in-context without calling external LLM APIs.
 """
 from __future__ import annotations
 
 import argparse
-import hashlib
-import http.client
 import importlib.util
 import json
 import math
-import os
-import re
-import shlex
-import shutil
-import socket
-import subprocess
-import sys
-import tempfile
-import time
 import random
-import uuid
+import re
+import sys
 from collections import Counter, defaultdict
+from datetime import datetime, timezone
 from pathlib import Path
-
-import numpy as np
 
 HERE = Path(__file__).parent
 _spec = importlib.util.spec_from_file_location("idea_index", HERE / "idea_index.py")
 ix = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(ix)
 
-GGUF = "ggml-org/embeddinggemma-2-GGUF:Q8_0"
-CTX = 8192
-QUERY = "task: search result | query: {}"
-DOC = "title: {} | text: {}"
-SYM = "task: sentence similarity | query: {}"
-CACHE = Path(".index") / "eg2.npz"
+CACHE = Path(".index") / "search.json"
 TYPES = {"brick": "Brick", "card": "Idea Card", "lens": "Lens", "move": "Move"}
 REL_RE = ix.REL_RE
 
@@ -118,8 +93,15 @@ def chunks(concepts: list[dict]) -> list[dict]:
         text = re.sub(r"\s+", " ", text).strip()
         if text:
             mentions = sorted({s for s in card_slugs if s in text})
-            out.append({"slug": c["slug"], "type": c["fm"]["type"], "view": view, "title": c["fm"].get("title") or c["slug"],
-                        "text": text, "mentions": mentions, "field": field})
+            out.append({
+                "slug": c["slug"],
+                "type": c["fm"]["type"],
+                "view": view,
+                "title": c["fm"].get("title") or c["slug"],
+                "text": text,
+                "mentions": mentions,
+                "field": field,
+            })
 
     for c in concepts:
         fm, t = c["fm"], c["fm"]["type"]
@@ -153,147 +135,7 @@ def chunks(concepts: list[dict]) -> list[dict]:
     return out
 
 
-# ---------- embedder ----------
-
-def llama_binary() -> str:
-    if os.environ.get("IDEA_LLAMA_SERVER"):
-        return os.environ["IDEA_LLAMA_SERVER"]
-    try:
-        r = subprocess.run(["mise", "ls", "--installed", "--json", "github:ggml-org/llama.cpp"],
-                           capture_output=True, text=True, timeout=10)
-        installs = json.loads(r.stdout or "[]")
-    except (OSError, ValueError, subprocess.TimeoutExpired):
-        installs = []
-    build = lambda v: int(v.get("version", "").lstrip("b")) if v.get("version", "").lstrip("b").isdigit() else -1
-    for v in sorted(installs, key=build, reverse=True):
-        p = Path(v.get("install_path", "")) / "llama-server"
-        if p.is_file():
-            return str(p)
-    found = shutil.which("llama-server")
-    if not found:
-        raise SystemExit("idea_search: needs llama.cpp's llama-server: set IDEA_LLAMA_SERVER or install "
-                         "github:ggml-org/llama.cpp with mise")
-    return found
-
-
-class _UnixHTTP(http.client.HTTPConnection):
-    def __init__(self, sock_path: str, timeout: float):
-        super().__init__("localhost", timeout=timeout)
-        self.sock_path = sock_path
-
-    def connect(self) -> None:
-        s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-        s.settimeout(self.timeout)
-        s.connect(self.sock_path)
-        self.sock = s
-
-
-class Embedder:
-    """llama-server on a private Unix socket for the life of a `with` block. A small shell
-    waits on stdin and kills the server when this process closes the pipe or dies."""
-
-    def __init__(self):
-        self.sock = str(Path(tempfile.gettempdir()) / f"idea-eg2-{uuid.uuid4().hex[:12]}.sock")
-        self.logf = self.sock[:-5] + ".log"
-        self.proc = None
-
-    def __enter__(self):
-        args = [llama_binary(), "-hf", GGUF, "--embeddings", "-c", str(CTX), "-b", str(CTX), "-ub", str(CTX),
-                "-ngl", "99", "--no-webui", "--no-mmproj", "--host", self.sock]
-        cmd = shlex.join(args)
-        s, lf = shlex.quote(self.sock), shlex.quote(self.logf)
-        start = f"{{ {cmd} --offline || {{ rm -f {s}; {cmd}; }}; }}"
-        body = f"rm -f {s}; {{ {start} > {lf} 2>&1; rm -f {s}; kill 0; }} & cat > /dev/null; rm -f {s} {lf}; kill 0"
-        self.proc = subprocess.Popen(["sh", "-c", f"exec sh -c {shlex.quote(body)}"], stdin=subprocess.PIPE,
-                                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
-        t0 = time.time()
-        while time.time() - t0 < 900:
-            if self.proc.poll() is not None:
-                tail = Path(self.logf).read_text(errors="replace")[-1500:] if Path(self.logf).exists() else ""
-                raise SystemExit(f"idea_search: llama-server exited before it was ready:\n{tail}")
-            try:
-                if self._call("GET", "/health", None, 2).get("status") == "ok":
-                    return self
-            except (OSError, http.client.HTTPException, ValueError):
-                pass
-            time.sleep(0.05)
-        self.__exit__()
-        raise SystemExit("idea_search: llama-server did not start in 900 s")
-
-    def __exit__(self, *exc):
-        if self.proc and self.proc.poll() is None:
-            try:
-                self.proc.stdin.close()
-                self.proc.wait(timeout=10)
-            except (OSError, subprocess.TimeoutExpired):
-                self.proc.kill()
-
-    def _call(self, method, path, payload, timeout=300):
-        c = _UnixHTTP(self.sock, timeout)
-        try:
-            c.request(method, path, body=json.dumps(payload) if payload is not None else None,
-                      headers={"Content-Type": "application/json"})
-            r = c.getresponse()
-            body = r.read()
-            if r.status != 200:
-                raise OSError(f"llama-server {path}: HTTP {r.status} {body[:300]!r}")
-            return json.loads(body)
-        finally:
-            c.close()
-
-    def embed(self, texts: list[str], batch: int = 32) -> np.ndarray:
-        out = []
-        for i in range(0, len(texts), batch):
-            data = sorted(self._call("POST", "/v1/embeddings", {"input": texts[i:i + batch]})["data"],
-                          key=lambda d: d["index"])
-            out += [d["embedding"] for d in data]
-        v = np.asarray(out, dtype=np.float32)
-        if not np.isfinite(v).all():
-            raise SystemExit("idea_search: embedder returned NaN or inf")
-        return v / np.linalg.norm(v, axis=1, keepdims=True).clip(1e-12)
-
-
-def key(text: str) -> str:
-    return hashlib.sha1(f"{GGUF}\n{text}".encode()).hexdigest()
-
-
-class VectorCache:
-    def __init__(self, root: Path):
-        self.path = root / CACHE
-        self.vecs: dict[str, np.ndarray] = {}
-        if self.path.is_file():
-            z = np.load(self.path)
-            self.vecs = dict(zip(z["keys"].tolist(), z["vecs"]))
-
-    def ensure(self, texts: list[str]) -> int:
-        """Embed the texts not cached yet. Returns how many were embedded."""
-        todo = list(dict.fromkeys(t for t in texts if key(t) not in self.vecs))
-        if todo:
-            with Embedder() as e:
-                for t, v in zip(todo, e.embed(todo)):
-                    self.vecs[key(t)] = v
-        return len(todo)
-
-    def get(self, texts: list[str]) -> np.ndarray:
-        return np.stack([self.vecs[key(t)] for t in texts]) if texts else np.zeros((0, 768), np.float32)
-
-    def save(self, keep: set[str] | None = None) -> None:
-        ks = sorted(k for k in self.vecs if keep is None or k in keep)
-        self.path.parent.mkdir(parents=True, exist_ok=True)
-        tmp = self.path.with_name(self.path.stem + ".tmp.npz")
-        np.savez(tmp, keys=np.array(ks), vecs=np.stack([self.vecs[k] for k in ks]) if ks else np.zeros((0, 768), np.float32))
-        tmp.replace(self.path)
-
-
-def doc_text(ch: dict) -> str:
-    return DOC.format(ch["title"], ch["text"])
-
-
-def sym_text(ch: dict) -> str:
-    return SYM.format(ch["text"])
-
-
-# ---------- lexical + graph ----------
+# ---------- lexical + subword TF-IDF + graph ----------
 
 TOKEN = re.compile(r"[a-z0-9]+")
 
@@ -302,26 +144,93 @@ def toks(s: str) -> list[str]:
     return [t for t in TOKEN.findall(s.lower()) if t not in ix.STOP and len(t) > 1]
 
 
+def subword_terms(s: str) -> list[str]:
+    """Word tokens plus character 4-grams so morphological variants match offline."""
+    words = toks(s)
+    terms: list[str] = []
+    for w in words:
+        terms.append(f"w:{w}")
+        if len(w) >= 4:
+            padded = f"^{w}$"
+            for i in range(len(padded) - 3):
+                terms.append(f"c:{padded[i:i + 4]}")
+        elif len(w) >= 3:
+            terms.append(f"c:{w}")
+    return terms
+
+
 class BM25:
     def __init__(self, docs: list[str], k1: float = 1.2, b: float = 0.75):
         self.tf = [Counter(toks(d)) for d in docs]
-        self.len = np.array([sum(t.values()) for t in self.tf], dtype=float)
-        self.avg = self.len.mean() if len(self.len) else 1.0
+        self.len = [sum(t.values()) for t in self.tf]
+        self.avg = (sum(self.len) / len(self.len)) if self.len else 1.0
         df = Counter(w for t in self.tf for w in t)
         n = len(docs)
         self.idf = {w: math.log(1 + (n - d + 0.5) / (d + 0.5)) for w, d in df.items()}
         self.k1, self.b = k1, b
 
-    def scores(self, q: str) -> np.ndarray:
-        s = np.zeros(len(self.tf))
+    def scores(self, q: str) -> list[float]:
+        s = [0.0] * len(self.tf)
+        avg = self.avg or 1.0
         for w in set(toks(q)):
-            if w not in self.idf:
+            idf = self.idf.get(w)
+            if idf is None:
                 continue
             for i, t in enumerate(self.tf):
                 f = t.get(w)
                 if f:
-                    s[i] += self.idf[w] * f * (self.k1 + 1) / (f + self.k1 * (1 - self.b + self.b * self.len[i] / self.avg))
+                    s[i] += idf * f * (self.k1 + 1) / (f + self.k1 * (1 - self.b + self.b * self.len[i] / avg))
         return s
+
+
+class TfidfCosine:
+    """L2-normalized sparse TF-IDF over words + character 4-grams with inverted posting lists."""
+
+    def __init__(self, docs: list[str], term_fn=subword_terms):
+        self.term_fn = term_fn
+        self.n = len(docs)
+        tfs = [Counter(term_fn(d)) for d in docs]
+        df = Counter(term for c in tfs for term in c)
+        self.idf = {term: math.log((self.n + 1) / (d + 1)) + 1.0 for term, d in df.items()}
+        self.vecs: list[dict[str, float]] = []
+        self.postings: dict[str, list[tuple[int, float]]] = defaultdict(list)
+        for i, c in enumerate(tfs):
+            raw = {
+                term: (1.0 + math.log(cnt)) * self.idf[term] * (1.4 if term.startswith("w:") else 0.7)
+                for term, cnt in c.items()
+            }
+            norm = math.sqrt(sum(v * v for v in raw.values()))
+            if norm > 0:
+                vec = {term: val / norm for term, val in raw.items()}
+                for term, w in vec.items():
+                    self.postings[term].append((i, w))
+            else:
+                vec = {}
+            self.vecs.append(vec)
+
+    def _query_vec(self, q: str) -> dict[str, float]:
+        c = Counter(self.term_fn(q))
+        raw = {
+            term: (1.0 + math.log(cnt)) * self.idf[term] * (1.4 if term.startswith("w:") else 0.7)
+            for term, cnt in c.items()
+            if term in self.idf
+        }
+        norm = math.sqrt(sum(v * v for v in raw.values()))
+        return {term: val / norm for term, val in raw.items()} if norm > 0 else {}
+
+    def scores(self, q: str) -> list[float]:
+        qv = self._query_vec(q)
+        out = [0.0] * self.n
+        for term, qw in qv.items():
+            for i, dw in self.postings.get(term, ()):
+                out[i] += qw * dw
+        return out
+
+    def cosine(self, i: int, j: int) -> float:
+        a, b = self.vecs[i], self.vecs[j]
+        if len(a) > len(b):
+            a, b = b, a
+        return sum(val * b[k] for k, val in a.items() if k in b)
 
 
 def graph(concepts: list[dict]) -> dict[str, set[str]]:
@@ -333,6 +242,7 @@ def graph(concepts: list[dict]) -> dict[str, set[str]]:
         if a and b and a != b:
             g[a].add(b)
             g[b].add(a)
+
     for c in concepts:
         fm, me = c["fm"], node[c["slug"]]
         t = fm["type"]
@@ -387,52 +297,77 @@ def rrf(*ranked: list[str], k: int = 60) -> dict[str, float]:
 # ---------- the index ----------
 
 class Index:
-    def __init__(self, root: Path, embed_missing: bool = True):
+    def __init__(self, root: Path, write_cache: bool = False):
         self.root = root
         self.concepts = ix.load(root)
         self.by_node = {f"{c['fm']['type']}:{c['slug']}": c for c in self.concepts}
         self.chunks = chunks(self.concepts)
-        self.cache = VectorCache(root)
-        texts = [doc_text(c) for c in self.chunks] + [sym_text(c) for c in self.chunks if c["view"] == "sig"]
-        self.embedded = self.cache.ensure(texts) if embed_missing else 0
-        self.cache.save(keep={key(t) for t in texts} | set())
-        self.doc = self.cache.get([doc_text(c) for c in self.chunks])
+        chunk_texts = [f"{c['title']} {c['text']}" for c in self.chunks]
+        self.bm25 = BM25(chunk_texts)
+        self.tfidf = TfidfCosine(chunk_texts)
         self.sig_rows = [i for i, c in enumerate(self.chunks) if c["view"] == "sig"]
-        self.sym = self.cache.get([sym_text(self.chunks[i]) for i in self.sig_rows])
-        self.bm25 = BM25([f"{c['title']} {c['text']}" for c in self.chunks])
+        self.gloss_rows = {self.chunks[i]["slug"]: j for j, i in enumerate(i for i, c in enumerate(self.chunks) if c["view"] == "gloss")}
+        self.sig_tfidf = TfidfCosine([self.chunks[i]["text"] for i in self.sig_rows])
+        self.gloss_tfidf = TfidfCosine([c["text"] for c in self.chunks if c["view"] == "gloss"])
         self.g = graph(self.concepts)
         self.node = [f"{c['type']}:{c['slug']}" for c in self.chunks]
+        if write_cache:
+            self.write_summary()
 
-    def _best(self, scores: np.ndarray, mask: np.ndarray) -> list[tuple[str, float, int]]:
+    def write_summary(self) -> Path:
+        counts = Counter(c["fm"]["type"] for c in self.concepts)
+        fields = sorted({f for c in self.concepts if c["fm"]["type"] == "Brick" for f in ix.brick_fields(c["fm"])})
+        roles = sorted({r for c in self.concepts if c["fm"]["type"] == "Brick" for r in ix.brick_roles(c["fm"])})
+        payload = {
+            "concepts": len(self.concepts),
+            "chunks": len(self.chunks),
+            "by_type": dict(sorted(counts.items())),
+            "fields": fields,
+            "roles_count": len(roles),
+            "updated_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        }
+        out = self.root / CACHE
+        out.parent.mkdir(parents=True, exist_ok=True)
+        tmp = out.with_name(out.stem + ".tmp.json")
+        tmp.write_text(json.dumps(payload, indent=2) + "\n")
+        tmp.replace(out)
+        return out
+
+    def _best(self, scores: list[float], mask: list[bool]) -> list[tuple[str, float, int]]:
         best: dict[str, tuple[float, int]] = {}
-        for i in np.flatnonzero(mask):
+        for i, allowed in enumerate(mask):
+            if not allowed or scores[i] <= 0.0:
+                continue
             n = self.node[i]
             if n not in best or scores[i] > best[n][0]:
-                best[n] = (float(scores[i]), int(i))
+                best[n] = (float(scores[i]), i)
         return sorted(((n, s, i) for n, (s, i) in best.items()), key=lambda x: -x[1])
 
-    def mask(self, types: set[str] | None = None, views: set[str] | None = None, keep=None) -> np.ndarray:
-        return np.array([(types is None or c["type"] in types) and (views is None or c["view"] in views)
-                         and (keep is None or keep(c)) for c in self.chunks])
+    def mask(self, types: set[str] | None = None, views: set[str] | None = None, keep=None) -> list[bool]:
+        return [
+            (types is None or c["type"] in types)
+            and (views is None or c["view"] in views)
+            and (keep is None or keep(c))
+            for c in self.chunks
+        ]
 
-    def search(self, qvec: np.ndarray | None, qtext: str, mask: np.ndarray, *, dense: bool = True, lexical: bool = True,
+    def search(self, qtext: str, mask: list[bool], *, lexical: bool = True, tfidf: bool = True,
                use_graph: bool = False, wide: int = 30, drop_nodes: set[str] = frozenset()) -> list[dict]:
-        lists, best_chunk, dense_rank, lex_rank = [], {}, [], []
-        if dense and qvec is not None:
-            d = self._best(self.doc @ qvec, mask)[:wide]
-            dense_rank = [n for n, _, _ in d]
-            lists.append(dense_rank)
-            for n, s, i in d:
+        lists, best_chunk, tfidf_rank, lex_rank = [], {}, [], []
+        if tfidf:
+            t_hits = self._best(self.tfidf.scores(qtext), mask)[:wide]
+            tfidf_rank = [n for n, _, _ in t_hits]
+            lists.append(tfidf_rank)
+            for n, _, i in t_hits:
                 best_chunk.setdefault(n, i)
         if lexical:
-            raw = self.bm25.scores(qtext)
-            l = [x for x in self._best(raw, mask & (raw > 0))][:wide]
-            lex_rank = [n for n, _, _ in l]
+            l_hits = self._best(self.bm25.scores(qtext), mask)[:wide]
+            lex_rank = [n for n, _, _ in l_hits]
             lists.append(lex_rank)
-            for n, s, i in l:
+            for n, _, i in l_hits:
                 best_chunk.setdefault(n, i)
         fused = rrf(*lists)
-        allowed = {self.node[i] for i in np.flatnonzero(mask)}
+        allowed = {self.node[i] for i, ok in enumerate(mask) if ok}
         if use_graph and fused:
             seeds = dict(sorted(fused.items(), key=lambda kv: -kv[1])[:10])
             pr = ppr(self.g, seeds, drop=set(drop_nodes))
@@ -443,21 +378,27 @@ class Index:
         for n, s in ranked:
             c = self.by_node[n]
             i = best_chunk.get(n)
-            out.append({"node": n, "slug": c["slug"], "type": c["fm"]["type"], "title": c["fm"].get("title"),
-                        "score": round(s, 5), "dense_rank": dense_rank.index(n) + 1 if n in dense_rank else None,
-                        "lexical_rank": lex_rank.index(n) + 1 if n in lex_rank else None,
-                        "via": (self.chunks[i]["view"] + ": " + self.chunks[i]["text"][:160]) if i is not None else "graph"})
+            out.append({
+                "node": n,
+                "slug": c["slug"],
+                "type": c["fm"]["type"],
+                "title": c["fm"].get("title"),
+                "score": round(s, 5),
+                "tfidf_rank": tfidf_rank.index(n) + 1 if n in tfidf_rank else None,
+                "lexical_rank": lex_rank.index(n) + 1 if n in lex_rank else None,
+                "via": (self.chunks[i]["view"] + ": " + self.chunks[i]["text"][:160]) if i is not None else "graph",
+            })
         return out
 
     def like(self, slug: str, k: int, other_fields: bool) -> list[dict]:
-        """Bricks with a similar signature (symmetric prompt), with topic overlap shown beside it."""
+        """Bricks with a similar structural signature, with topic overlap shown beside it."""
         rows = {self.chunks[i]["slug"]: j for j, i in enumerate(self.sig_rows)}
         if slug not in rows:
             raise SystemExit(f"idea_search: no brick named {slug}")
         fm = self.by_node[f"Brick:{slug}"]["fm"]
         my_fields = ix.brick_fields(fm)
-        sims = self.sym @ self.sym[rows[slug]]
-        gloss = {c["slug"]: i for i, c in enumerate(self.chunks) if c["view"] == "gloss"}
+        my_sig_idx = rows[slug]
+        my_gloss_idx = self.gloss_rows.get(slug)
         out = []
         for s2, j in rows.items():
             if s2 == slug:
@@ -468,38 +409,49 @@ class Index:
             shared = sorted(my_fields & ix.brick_fields(fm2))
             if other_fields and shared:
                 continue
-            topic = float(self.doc[gloss[s2]] @ self.doc[gloss[slug]]) if s2 in gloss and slug in gloss else 0.0
-            out.append({"slug": s2, "title": fm2.get("title"), "signature_sim": round(float(sims[j]), 4),
-                        "topic_sim": round(topic, 4), "shared_fields": shared,
-                        "shared_roles": sorted(ix.brick_roles(fm) & ix.brick_roles(fm2))})
-        out.sort(key=lambda r: -r["signature_sim"])
+            sig_sim = self.sig_tfidf.cosine(my_sig_idx, j)
+            g2 = self.gloss_rows.get(s2)
+            topic = self.gloss_tfidf.cosine(my_gloss_idx, g2) if (my_gloss_idx is not None and g2 is not None) else 0.0
+            out.append({
+                "slug": s2,
+                "title": fm2.get("title"),
+                "signature_sim": round(sig_sim, 4),
+                "topic_sim": round(topic, 4),
+                "shared_fields": shared,
+                "shared_roles": sorted(ix.brick_roles(fm) & ix.brick_roles(fm2)),
+            })
+        out.sort(key=lambda r: (-r["signature_sim"], -r["topic_sim"], r["slug"]))
         return out[:k]
 
 
-# --rerank defaults to the Claude Code CLI (`claude -p`, `fast` tier Haiku); override via --rerank-cmd / IDEA_RERANK_CMD.
-RERANK_MODEL = "claude-haiku-5-5"
-RERANK_PROMPT = """You match a passage from a new source to an existing idea brick in a bank.
-A brick is a structure named by the job it does: input, output, objective, constraint. Fields rename the same
-structure, so ignore domain words and compare relations: does the passage's input map to the brick's input, its
-goal to the brick's objective, its limit to the brick's constraint?
+# ---------- agent-in-context structure judging packet ----------
 
-Passage:
+RERANK_PROMPT = """You match a passage or concept to existing idea bricks in a bank.
+A brick is a structure named by the job it does: input, output, objective, constraint, fails_when.
+Fields rename the same structure, so ignore domain words and compare relations: does the query's
+input map to the brick's input, its goal to the objective, and its limit to the constraint?
+
+Query:
 {query}
 
-Candidate bricks:
+Candidate bricks (shuffled to avoid position bias):
 {cands}
 
-Rank the candidates whose structure could be the same as the passage's component, best first, at most 10.
-Reply with only JSON: {{"ranked": ["slug", ...]}}
+Rank the candidates whose structure matches best first (at most 10), or categorize into structural families.
+JSON format if applying with `apply_rerank`: {{"ranked": ["slug", ...]}}
 """
 
 
 def rerank_prompt(idx: "Index", query: str, slugs: list[str]) -> str:
     sig = {c["slug"]: c["text"] for c in idx.chunks if c["view"] == "sig"}
     gloss = {c["slug"]: c["text"] for c in idx.chunks if c["view"] == "gloss"}
+    fails = {c["slug"]: c["text"] for c in idx.chunks if c["view"] == "fails"}
     cands = list(slugs)
-    random.Random(query).shuffle(cands)  # hide the fused order, as in the bench
-    lines = [f"{j + 1}. `{a}`: {gloss.get(a, '')[:300]}\n   {sig.get(a, '')[:400]}" for j, a in enumerate(cands)]
+    random.Random(query).shuffle(cands)
+    lines = []
+    for j, a in enumerate(cands):
+        f_txt = f"\n   fails_when: {fails[a][:200]}" if fails.get(a) else ""
+        lines.append(f"{j + 1}. `{a}`: {gloss.get(a, '')[:300]}\n   {sig.get(a, '')[:400]}{f_txt}")
     return RERANK_PROMPT.format(query=query, cands="\n".join(lines))
 
 
@@ -513,65 +465,18 @@ def apply_rerank(reply: str, slugs: list[str]) -> list[str]:
     return head + [a for a in slugs if a not in head]
 
 
-def llm_rerank(idx: "Index", query: str, slugs: list[str], model: str = RERANK_MODEL,
-               rerank_cmd: str | None = None) -> list[str]:
-    """One headless LLM call, no tools (defaults to Claude Code `claude -p`; override via --rerank-cmd or IDEA_RERANK_CMD).
-    Bench (held-out 72 rows): recall@1 0.389 -> 0.528, about $0.002 per search with Claude Code's Haiku."""
-    env = {k: v for k, v in os.environ.items() if k != "CLAUDECODE"}
-    prompt = rerank_prompt(idx, query, slugs)
-    cmd_spec = rerank_cmd if rerank_cmd is not None else os.environ.get("IDEA_RERANK_CMD")
-    if cmd_spec:
-        tokens = shlex.split(cmd_spec)
-        if not tokens:
-            raise ValueError("empty rerank command")
-        has_prompt_placeholder = any("{prompt}" in t for t in tokens)
-        argv = [t.replace("{prompt}", prompt).replace("{model}", model) for t in tokens]
-        stdin_text = None if has_prompt_placeholder else prompt
-        r = subprocess.run(argv, input=stdin_text, capture_output=True, text=True, timeout=300, env=env,
-                           cwd=tempfile.gettempdir())
-        r.check_returncode()
-        stdout = r.stdout or ""
-        try:
-            data = json.loads(stdout)
-        except json.JSONDecodeError:
-            return apply_rerank(stdout, slugs)
-        if isinstance(data, list):
-            data = next((e for e in reversed(data) if isinstance(e, dict) and e.get("type") == "result"), {})
-        if isinstance(data, dict) and "result" in data:
-            return apply_rerank(str(data.get("result", "")), slugs)
-        return apply_rerank(stdout, slugs)
-
-    if not shutil.which("claude"):
-        raise FileNotFoundError(
-            "claude CLI not found on PATH; install Claude Code, set IDEA_RERANK_CMD / --rerank-cmd "
-            "(reads prompt from stdin or substitutes {prompt}), or omit --rerank"
-        )
-    r = subprocess.run(["claude", "-p", prompt, "--model", model, "--output-format", "json",
-                        "--max-budget-usd", "0.2",  # Claude Code tool names below
-                        "--disallowedTools", "Bash", "Read", "Write", "Edit", "Grep", "Glob", "WebFetch",
-                        "WebSearch", "Skill", "Agent", "Task", "--setting-sources", "project,local",  # Claude Code
-                        "--no-session-persistence"], capture_output=True, text=True, timeout=300, env=env,
-                       cwd=tempfile.gettempdir())
-    data = json.loads(r.stdout or "{}")
-    if isinstance(data, list):
-        data = next((e for e in reversed(data) if isinstance(e, dict) and e.get("type") == "result"), {})
-    return apply_rerank(data.get("result", ""), slugs)
-
-
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("root", type=Path)
     sub = ap.add_subparsers(dest="cmd", required=True)
-    sub.add_parser("index", help="embed new or changed chunks")
-    s = sub.add_parser("search", help="hybrid search: vectors + BM25 + graph")
+    sub.add_parser("index", help="write lightweight JSON summary cache")
+    s = sub.add_parser("search", help="offline search: BM25 + char-4gram TF-IDF + optional graph")
     s.add_argument("query")
     s.add_argument("-k", type=int, default=30)
     s.add_argument("--type", choices=sorted(TYPES), action="append")
-    s.add_argument("--graph", action="store_true", help="add Personalized PageRank over the links (no gain measured yet)")
-    s.add_argument("--rerank", action="store_true",
-                   help=f"reorder the brick shortlist by structure with one {RERANK_MODEL} call (~$0.002)")
-    s.add_argument("--rerank-cmd", default=None,
-                   help="override the default Claude Code 'claude -p' rerank command (or set IDEA_RERANK_CMD; reads prompt from stdin or {prompt})")
+    s.add_argument("--graph", action="store_true", help="add Personalized PageRank over the links")
+    s.add_argument("--prompt", action="store_true",
+                   help="print a shuffled candidate packet for the active agent to judge/categorize in-context")
     s.add_argument("--json", action="store_true")
     lk = sub.add_parser("like", help="bricks whose signature is close to this brick's")
     lk.add_argument("slug")
@@ -582,34 +487,25 @@ def main(argv: list[str] | None = None) -> int:
     if not a.root.is_dir():
         print(f"idea_search: {a.root} is not a directory", file=sys.stderr)
         return 2
-    idx = Index(a.root)
+    idx = Index(a.root, write_cache=(a.cmd == "index"))
     if a.cmd == "index":
-        print(f"idea_search: {len(idx.chunks)} chunks, {idx.embedded} newly embedded, cache {a.root / CACHE}")
+        print(f"idea_search: {len(idx.concepts)} concepts, {len(idx.chunks)} chunks, cache {a.root / CACHE}")
         return 0
     if a.cmd == "search":
-        with Embedder() as e:
-            q = e.embed([QUERY.format(a.query)])[0]
         types = {TYPES[t] for t in a.type} if a.type else None
-        res = idx.search(q, a.query, idx.mask(types=types), use_graph=a.graph)[:max(a.k, 30) if a.rerank else a.k]
-        if a.rerank:
-            brick_rows = [r for r in res if r["type"] == "Brick"]
-            try:
-                order = llm_rerank(idx, a.query, [r["slug"] for r in brick_rows], rerank_cmd=a.rerank_cmd)
-            except (OSError, ValueError, subprocess.SubprocessError) as e:
-                print(f"idea_search: RERANK FAILED ({e.__class__.__name__}: {e}); showing the fused order", file=sys.stderr)
+        res = idx.search(a.query, idx.mask(types=types), use_graph=a.graph)[:a.k]
+        if a.prompt:
+            brick_slugs = [r["slug"] for r in res if r["type"] == "Brick"]
+            if a.json:
+                print(json.dumps({"results": res, "prompt": rerank_prompt(idx, a.query, brick_slugs)}, indent=1))
             else:
-                pos = {sl: i for i, sl in enumerate(order)}
-                brick_rows.sort(key=lambda r: pos[r["slug"]])
-                for i, r in enumerate(brick_rows):
-                    r["rerank_rank"] = i + 1
-                res = brick_rows + [r for r in res if r["type"] != "Brick"]
-            res = res[:a.k]
+                print(rerank_prompt(idx, a.query, brick_slugs))
+            return 0
         if a.json:
             print(json.dumps(res, indent=1))
         else:
             for r in res:
-                rr = f", rerank {r['rerank_rank']}" if r.get("rerank_rank") else ""
-                print(f"{r['type']:9} {r['slug']}  (dense {r['dense_rank'] or '-'}, lexical {r['lexical_rank'] or '-'}{rr})\n"
+                print(f"{r['type']:9} {r['slug']}  (tfidf {r['tfidf_rank'] or '-'}, lexical {r['lexical_rank'] or '-'})\n"
                       f"          {r['title']}\n          via {r['via']}")
         return 0
     res = idx.like(a.slug, a.k, a.other_fields)
@@ -618,7 +514,7 @@ def main(argv: list[str] | None = None) -> int:
     else:
         for r in res:
             print(f"{r['signature_sim']:.3f} sig  {r['topic_sim']:.3f} topic  {r['slug']}  fields shared: "
-                  f"{', '.join(r['shared_fields']) or 'none'}; roles shared: {', '.join(r['shared_roles']) or 'none'}")
+                  f"{', '.join(r['shared_fields']) or '(none)'}  roles: {', '.join(r['shared_roles']) or '-'}")
     return 0
 
 
