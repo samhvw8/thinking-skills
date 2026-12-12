@@ -16,14 +16,14 @@ Build specification for the self-contained 5-view visual atlas output. Zero exte
 |---|---|---|
 | **1. Macro Graph** | GoF-style labeled ontology graph showing 12–22 key nodes grouped by field/ring, directed verb-phrase edges, and 1–3 isolated boundary peers | Pan/zoom, hover/click highlights incident edges and opens Drawer, click **Zoom Cluster** drills in-place into View 2 |
 | **2. Cluster Subgraphs** | Focused 5–10 node subgraphs per problem cluster or 2-field bridge, showing finer mechanisms, sub-types, and exact breaks | Breadcrumb bar (`Macro Graph > Cluster`) for in-place navigation plus sub-tab pills across clusters |
-| **3. Lego / Brick Cuts** | Fractal multi-lens decomposition (`brick-cut` style) exploding a selected concept across 2–3 lenses (`Mechanism`, `Cost / Energy`, `Control Boundary`, etc.) into job-named sub-bricks | Concept selector + lens switcher (`cut: <lens>`), clickable sub-brick SVG cards showing `Input/Output/Constraint`, `fails_when`, distant-field reuse, and `Remove / Invert / Swap` probes |
+| **3. Lego / Brick Cuts** | 2-level fractal multi-lens decomposition (`brick-cut` style): Level-1 macro bricks + interactive Level-2 drill-down (`children`) across 2–3 lenses, plus a **Bank Addition Candidates Review Panel** | Concept selector + lens switcher (`cut: <lens>`), click bundled Level-1 bricks to drill into Level-2 atomic sub-bricks (`Macro > Lego > Concept > Brick`), filter candidates by confidence/action (`High`/`Medium`/`Low`/`New`/`Split`), inspect proof vs skepticism caveats, check approvals, and **Copy `/idea-mine` Queue** |
 | **4. Taxonomy Tree / Mindmap** | Strict parent-child hierarchy (`root -> branches -> subtypes/opposites`) with field badges and problem tags | Expand/collapse branches (`+`/`-`), dynamic viewBox height so bottom nodes never clip, click node opens Drawer |
 | **5. Bridges & 2-Field Combiner** | Filterable cross-field bridge cards plus an interactive **2-Field Combiner & Question Builder** | Pick `Sub-Brick` + `Operator` (`Borrow`, `Invert`, `Remove`, `Add Gate`, `Early Warning`) + `Target Field` -> emits spark question, `fails_when` warning, and one-click **Copy `/idea-forge` Prompt** |
 
 ## 3. Node Inspector Drawer & Bank Badges
 
 Clicking any node in any view opens a side/bottom drawer (`top >= 68px` to stay below any top-right overlay) showing:
-- Canonical term + field badge + ring tag + optional read-only bank status (`In Bank (<slug>)` or `Unbanked Twin`)
+- Canonical term + field badge + ring tag + optional read-only 3-tier bank status (`In Bank (Exact: <slug>)`, `Sub-Brick Split (of <slug>)`, or `New / Unbanked`) across View 3 cards, View 5 bridge cards, and Drawer
 - One-sentence plain definition + structural signature (`role`, `input`, `output`, `objective`, `constraint`)
 - Diagnostic contrast ("How not to confuse with X")
 - Incoming and outgoing ontology edges (`<Target> —[verb phrase]-> <Other>`)

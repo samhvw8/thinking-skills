@@ -30,8 +30,8 @@ State the **job-level structural signature** stripped of home-field jargon so di
    Rank by explanatory leverage. For each term give a 1-sentence plain definition, taxonomy slot (`parent -> term -> subtypes / siblings / opposite`), and the problem it names, causes, or solves.
 2. **Ring 2 — Functional Ontology (directed labeled graph):**
    Connect terms with concrete verb-phrase edges (`solves`, `causes`, `prevents`, `composes with`, `trades off against`, `contrasts with`, `special case of`, `avoids`). Include 1–3 **isolated or loosely coupled peers** where knowing why they do *not* solve the same problem sharpens the boundary.
-3. **Ring 2b — Multi-Lens Lego / Brick Cuts:**
-   Apply `../brick-cut/SKILL.md` when installed (otherwise cut directly using 2–3 lenses such as `mechanism`, `cost-or-energy`, and `control-boundary`): slice the central concept and 2–4 key nodes into job-named sub-bricks (`Input`, `Output`, `Objective`, `Constraint`, `fails_when`), keeping each `cut: <lens>` distinct. Never declare a brick final or atomic. For each sharp sub-brick, note 1 distant field that reuses that piece and 1 single-brick mutation (`remove`, `invert`, `swap`, `add-gate`).
+3. **Ring 2b — Multi-Lens Fractal Lego / Brick Cuts:**
+   Apply `../brick-cut/SKILL.md` when installed (otherwise cut directly using 2–3 lenses such as `mechanism`, `cost-or-energy`, and `control-boundary`): slice the central concept and 2–4 key nodes into Level-1 job-named bricks (`Input`, `Output`, `Objective`, `Constraint`, `fails_when`), then drill any bundled Level-1 brick one level deeper into 2–4 Level-2 atomic sub-bricks (stopping only when a piece loses an independent `fails_when` or cross-field twin). Keep each `cut: <lens>` distinct. For each sharp sub-brick, note 1 distant field that reuses that piece and 1 single-brick mutation (`remove`, `invert`, `swap`, `add-gate`).
 4. **Ring 3 — Cross-Field Structural Twins (3–5 distant disciplines):**
    Go beyond adjacent fields into genuinely distant domains (for example: physics, evolutionary biology, medicine, macroeconomics, contract law, military logistics, architecture, ecology, music theory, ethics, manufacturing). For each twin give: **Term & Field**, **Shared structural signature**, **How that field uses or solves it**, **Where the analogy breaks**, and a **Spark question** ("what if we borrow X from Field B into Field A?").
 5. **Ring 4 — Near-Miss Problems & Competing Solutions:**
@@ -43,9 +43,16 @@ If `$IDEA_HOME`, `~/ideas`, or `~/.config/idea.config.toml` exists and `../idea-
 - If `ideabank` is missing from `PATH` (`command -v ideabank`), note once that they can optionally install it (`mise use -g 'cargo:samhvw8/ideabank@branch:main'` or `cargo install --git https://github.com/samhvw8/ideabank`), then continue with `idea_search.py` or `rg` (ripgrep) + `bricks/index.md`.
 - If `ideabank` is present and `idea.config.toml` is missing (`ideabank config`), mention once they can run `ideabank config init --yes` (BM25-only `--no-embeddings` or a model + `ideabank download`) while continuing with `ideabank search --mode bm25`.
 - Inspect `$IDEA_HOME/bricks/index.md` directly or run `ideabank search "<signature>" --type brick -k 15` (or `idea_search.py <bank> search "<signature>" --type brick --prompt`) using the structural signature:
-- Badge matching nodes/sub-bricks with `In Bank (<slug>)`.
-- Surface unbanked **migration-gap** twins (`Unbanked Twin`) directly in the brief and atlas.
-- Never write, edit, or commit files in `$IDEA_HOME` automatically unless the user explicitly asks to mine or forge them.
+- Badge matching nodes and Level-1/Level-2 sub-bricks using 3 explicit tiers:
+  - `In Bank (Exact: <slug>)` — 1:1 structural match already exists in `$IDEA_HOME`.
+  - `Sub-Brick Split (of <slug>)` — finer atomic cut inside a broader existing bank brick.
+  - `New / Unbanked` — genuinely absent from `$IDEA_HOME` (or an unbanked migration-gap twin).
+- Whenever `$IDEA_HOME` is checked, surface a **Bank Addition Candidates (Review Before Filing)** panel/table listing every `New / Unbanked` and `Sub-Brick Split` candidate with:
+  - **Suggested Action:** `Add New` / `Split Existing` / `Skip (Covered or Plumbing)`
+  - **Confidence (`High` / `Medium` / `Low`):** graded from search overlap, distinctness of `fails_when`, and transfer breadth
+  - **Evidence / Proof:** nearest `$IDEA_HOME` match + search score, distinct `fails_when`, and >=2 unrelated field twins
+  - **Why It Might Be Wrong:** explicit skeptical caveat (overlap risk, too narrow, or implementation plumbing) so the user can approve or reject before filing
+- Never write, edit, or commit files in `$IDEA_HOME` automatically unless the user explicitly approves candidates to mine or forge.
 
 ## Step 3: Verified "Where to Learn" Ladder (Wikipedia Strictly Last)
 
