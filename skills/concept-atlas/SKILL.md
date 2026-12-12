@@ -40,6 +40,7 @@ State the **job-level structural signature** stripped of home-field jargon so di
 ### Optional Read-Only `$IDEA_HOME` Bank Check
 
 If `$IDEA_HOME`, `~/ideas`, or `~/.config/idea.config.toml` exists and `../idea-bank/SKILL.md` is installed:
+- If `ideabank` is not on `PATH` (`command -v ideabank`), remind the user to install it via `mise use -g 'cargo:samhvw8/ideabank@branch:main'` or `cargo install --git https://github.com/samhvw8/ideabank` (or use `idea_search.py` below).
 - Check `ideabank config` once on first use; if `idea.config.toml` is missing, remind the user to run `ideabank config init --yes` (picking BM25-only `--no-embeddings` or an embedding model to fetch with `ideabank download`) before embedding.
 - Inspect `$IDEA_HOME/bricks/index.md` directly or run `ideabank search "<signature>" --type brick -k 15` (falling back to offline `idea_search.py <bank> search "<signature>" --type brick --prompt`) using the structural signature:
 - Badge matching nodes/sub-bricks with `In Bank (<slug>)`.

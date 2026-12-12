@@ -10,10 +10,12 @@ embedding of it.
 1. Write the candidate's signature: input, output, objective, constraint, and a
    one-line math form when there is one.
 2. Search the bank with the candidate's signature plus the source's own words
-   for it. If `idea.config.toml` is not configured yet (`ideabank config`), remind
-   the user once to set whether embeddings are enabled and which model to
-   download (`ideabank config init --yes`, `ideabank download`), or run BM25-only /
-   the Python fallback:
+   for it. If `ideabank` is missing from `PATH`, remind the user to install it via
+   `mise use -g 'cargo:samhvw8/ideabank@branch:main'` or `cargo install --git https://github.com/samhvw8/ideabank`
+   (else fall back to `idea_search.py`). If `idea.config.toml` is not configured yet
+   (`ideabank config`), remind the user once to set whether embeddings are enabled and
+   which model to download (`ideabank config init --yes`, `ideabank download`), or run
+   BM25-only / the Python fallback:
    `ideabank search "<signature>. <source quote>" --type brick -k 30`
    (or `uv run ../idea-bank/scripts/idea_search.py <bank> search "<signature>. <source quote>" --type brick`).
    Read the whole shortlist: the right brick is often not first (measured on the author's bank:

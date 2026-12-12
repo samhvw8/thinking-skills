@@ -59,7 +59,7 @@ signature), and what you could not get.
 
 1. Collect proposed bricks from all replies. Group by signature with the
    procedure in `brick-matching.md`; two subagents often name one structure twice.
-   Refresh `ideabank embed <bank>` (no-op if `embed.enabled = false` in `idea.config.toml`) or `idea_search.py <bank> index` first, then run one `ideabank search ... --type brick -k 30` (or `idea_search.py ... --prompt`) per proposed brick, and judge the shortlisted candidates in-agent (read at least top 10–30). If `idea.config.toml` is missing on first use, remind the user to choose embeddings vs BM25-only and download a model if desired (`ideabank config init --yes` + `ideabank download`).
+   Refresh `ideabank embed <bank>` (no-op if `embed.enabled = false` in `idea.config.toml`) or `idea_search.py <bank> index` first, then run one `ideabank search ... --type brick -k 30` (or `idea_search.py ... --prompt`) per proposed brick, and judge the shortlisted candidates in-agent (read at least top 10–30). If `ideabank` is missing on `PATH`, remind the user to install it via `mise use -g 'cargo:samhvw8/ideabank@branch:main'` or `cargo install --git https://github.com/samhvw8/ideabank` (else use `idea_search.py`); if `idea.config.toml` is missing on first use, remind the user to choose embeddings vs BM25-only and download a model if desired (`ideabank config init --yes` + `ideabank download`).
 2. Rewrite card `bricks` lists to the merged slugs, then write or update the Brick
    files in the bank.
 3. **Normalize role tags and tensions** (schema "Bulk staging", step 2): run

@@ -143,7 +143,16 @@ other file's `migrations` and `cards`, and leave the removed file as
 
 ### First-time search & embedding setup (`idea.config.toml`)
 
-Before searching or embedding the bank for the first time, run `ideabank config` (or check whether `~/.config/idea.config.toml` exists). If no `idea.config.toml` is configured yet, remind the user once and ask them to pick:
+First check whether `ideabank` is on `PATH` (`command -v ideabank`). If the binary is missing, remind the user once that they can install it via `mise` or from GitHub with Cargo before falling back to `idea_search.py`:
+
+```bash
+# Via mise (cargo backend from GitHub):
+mise use -g 'cargo:samhvw8/ideabank@branch:main'
+# Or directly from GitHub with Cargo:
+cargo install --git https://github.com/samhvw8/ideabank
+```
+
+Once `ideabank` is installed, run `ideabank config` (or check whether `~/.config/idea.config.toml` exists) before searching or embedding the bank for the first time. If no `idea.config.toml` is configured yet, remind the user once and ask them to pick:
 
 1. **Use local semantic embeddings (`enabled = true`) or BM25-only (`enabled = false`, zero download)?**
    - BM25-only: `ideabank config init --no-embeddings --yes` (creates `~/.config/idea.config.toml` with `enabled = false`, `mode = "bm25"`).
