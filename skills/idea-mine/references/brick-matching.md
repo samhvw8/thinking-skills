@@ -10,15 +10,14 @@ embedding of it.
 1. Write the candidate's signature: input, output, objective, constraint, and a
    one-line math form when there is one.
 2. Search the bank with the candidate's signature plus the source's own words
-   for it. If `ideabank` is missing from `PATH`, remind the user to install it via
-   `mise use -g 'cargo:samhvw8/ideabank@branch:main'` or `cargo install --git https://github.com/samhvw8/ideabank`
-   (else fall back to `idea_search.py`). If `idea.config.toml` is not configured yet
-   (`ideabank config`), remind the user once to set whether embeddings are enabled and
-   which model to download (`ideabank config init --yes`, `ideabank download`), or run
-   BM25-only / the Python fallback:
-   `ideabank search "<signature>. <source quote>" --type brick -k 30`
-   (or `uv run ../idea-bank/scripts/idea_search.py <bank> search "<signature>. <source quote>" --type brick`).
-   Read the whole shortlist: the right brick is often not first (measured on the author's bank:
+   for it (non-blocking — never stop if `ideabank` or `idea.config.toml` is absent).
+   Run the best available tier: `ideabank search "<signature>. <source quote>" --type brick -k 30`
+   (pass `--mode bm25` if `idea.config.toml` is unset), or `uv run ../idea-bank/scripts/idea_search.py <bank> search ...`,
+   or skip commands completely and read `bricks/index.md` + matching `bricks/*.md`
+   files directly. Add at most a one-line optional setup reminder
+   (`mise use -g 'cargo:samhvw8/ideabank@branch:main'` / `cargo install --git https://github.com/samhvw8/ideabank`,
+   `ideabank config init --yes`, `ideabank download`). Read the whole
+   shortlist: the right brick is often not first (measured on the author's bank:
    in the top 10 for 72% of real links, the top 30 for 81%). Then also list bricks whose `roles` overlap
    the candidate's role (`idea_index.py`), and read their `# Signature` sections. `bricks/index.md` lists the roles
    that two or more bricks share, and each brick's `# Related` section names the

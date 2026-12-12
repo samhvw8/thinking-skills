@@ -66,7 +66,7 @@ A name match is not a migration. For each candidate:
 
 ## Sources of D
 
-In order: the bank (cheapest, already structured; `ideabank search "<what the role must do>" --type brick` and `ideabank like <brick> --other-fields`, or `idea_search.py` as fallback — if `ideabank` is not on `PATH`, remind the user to install via `mise use -g 'cargo:samhvw8/ideabank@branch:main'` or `cargo install --git https://github.com/samhvw8/ideabank`; if `idea.config.toml` is absent on first use, remind them to pick BM25-only vs an embedding model + `ideabank download`), the owner's known bricks (they can
+In order: the bank (cheapest, already structured; `ideabank search "<what the role must do>" --type brick` and `ideabank like <brick> --other-fields`, falling back cleanly without blocking to `idea_search.py` or direct `bricks/index.md` + `bricks/*.md` reads with zero commands — mention missing `ideabank` install via `mise use -g 'cargo:samhvw8/ideabank@branch:main'` / `cargo install --git https://github.com/samhvw8/ideabank` or `idea.config.toml` setup as an optional one-line reminder), the owner's known bricks (they can
 reason about them), the delegated clusters (a one-line interface is enough to
 use a brick without learning it), then a search by signature in the target
 field. A D from a delegated cluster that becomes load-bearing for the owner's work gets

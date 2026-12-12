@@ -141,28 +141,31 @@ other file's `migrations` and `cards`, and leave the removed file as
 
 ## Search the bank
 
-### First-time search & embedding setup (`idea.config.toml`)
+Never block or stop a task because `ideabank`, `idea.config.toml`, or `uv` is missing. Always run the task immediately using the highest available tier below and treat setup as a one-line optional reminder:
 
-First check whether `ideabank` is on `PATH` (`command -v ideabank`). If the binary is missing, remind the user once that they can install it via `mise` or from GitHub with Cargo before falling back to `idea_search.py`:
+1. **Tier 1 — `ideabank` on `PATH`:** use `ideabank search`, `ideabank like`, `ideabank cluster`, and `ideabank embed`. If `idea.config.toml` is missing (`ideabank config`), remind the user once that they can choose BM25-only vs an embedding model (`ideabank config init --no-embeddings --yes` or `ideabank config init --model <chosen> --yes` + `ideabank download`) and continue right away with `ideabank search "<text>" --mode bm25`.
+2. **Tier 2 — no `ideabank` binary (`uv` available):** remind the user once that they can optionally install `ideabank` (`mise use -g 'cargo:samhvw8/ideabank@branch:main'` or `cargo install --git https://github.com/samhvw8/ideabank`) and immediately run `uv run <this skill's folder>/scripts/idea_search.py <bank-root> ...`.
+3. **Tier 3 — no CLI / no command execution:** skip commands completely — read `<bank-root>/bricks/index.md` (glosses, fields, shared roles), scan matching `bricks/*.md` / `cards/*.md` directly, and judge `# Signature` slots in-context.
+
+### First-time setup reference (`idea.config.toml`)
+
+When the user wants local hybrid search and clustering configured permanently (`~/.config/idea.config.toml`):
 
 ```bash
-# Via mise (cargo backend from GitHub):
-mise use -g 'cargo:samhvw8/ideabank@branch:main'
-# Or directly from GitHub with Cargo:
-cargo install --git https://github.com/samhvw8/ideabank
+# Install binary if missing (optional; Tier 2 and Tier 3 work without it):
+mise use -g 'cargo:samhvw8/ideabank@branch:main'   # or: cargo install --git https://github.com/samhvw8/ideabank
+
+# Check current setup & [cached] vs [not downloaded] models:
+ideabank config
+
+# Option A — BM25 only (zero model download):
+ideabank config init --no-embeddings --yes
+
+# Option B — Hybrid BM25 + local semantic embeddings:
+ideabank config init --model <chosen> --yes
+ideabank download --model <chosen>
+ideabank embed
 ```
-
-Once `ideabank` is installed, run `ideabank config` (or check whether `~/.config/idea.config.toml` exists) before searching or embedding the bank for the first time. If no `idea.config.toml` is configured yet, remind the user once and ask them to pick:
-
-1. **Use local semantic embeddings (`enabled = true`) or BM25-only (`enabled = false`, zero download)?**
-   - BM25-only: `ideabank config init --no-embeddings --yes` (creates `~/.config/idea.config.toml` with `enabled = false`, `mode = "bm25"`).
-   - Hybrid BM25 + semantic embeddings: pick one of the three local models below, then run:
-     ```bash
-     ideabank config init --model <chosen> --yes
-     ideabank download --model <chosen>
-     ideabank embed
-     ```
-2. **Which model to use and download** (run `ideabank config` to see which ones are already `[cached]`):
 
 | Model flag | Repo | Disk | Dim | Trade-off |
 |---|---|---:|---:|---|
@@ -179,9 +182,9 @@ ideabank cluster --type brick --auto --dedup
 ideabank embed                                # incremental sha256 cache update
 ```
 
-`search` runs hybrid Reciprocal Rank Fusion over Snowball-stemmed BM25 and local `candle-embeddings` (`emeans::knn` cosine similarity) when `embed.enabled = true`, or instant pure BM25 when `embed.enabled = false`. Vectors live in `<bank-root>/.index/ideabank/<model>/` (git-ignored derived data).
+`search` runs hybrid Reciprocal Rank Fusion (`okf::search::rrf_fuse`) over cached `okf` BM25 and local `candle-embeddings` (`emeans::knn` cosine similarity) when `embed.enabled = true`, or pure BM25 when `embed.enabled = false`. Vectors live in `<bank-root>/.index/ideabank/<model>/` (git-ignored derived data).
 
-When `ideabank` is not installed, fall back to the pure-Python stdlib script:
+Pure-Python fallback (`Tier 2`):
 
 ```bash
 uv run <this skill's folder>/scripts/idea_search.py <bank-root> index
