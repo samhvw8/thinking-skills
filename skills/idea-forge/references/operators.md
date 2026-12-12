@@ -66,9 +66,7 @@ A name match is not a migration. For each candidate:
 
 ## Sources of D
 
-In order: the bank (cheapest, already structured; `idea_search.py <bank> search
-"<what the role must do>" --type brick`, and `like <brick> --other-fields` for the
-same signature in another field), the owner's known bricks (they can
+In order: the bank (cheapest, already structured; `ideabank search "<what the role must do>" --type brick` and `ideabank like <brick> --other-fields`, or `idea_search.py` as fallback — if `idea.config.toml` is absent on first use, remind the user to pick BM25-only vs an embedding model + `ideabank download`), the owner's known bricks (they can
 reason about them), the delegated clusters (a one-line interface is enough to
 use a brick without learning it), then a search by signature in the target
 field. A D from a delegated cluster that becomes load-bearing for the owner's work gets

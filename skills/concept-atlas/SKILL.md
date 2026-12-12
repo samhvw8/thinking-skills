@@ -39,7 +39,9 @@ State the **job-level structural signature** stripped of home-field jargon so di
 
 ### Optional Read-Only `$IDEA_HOME` Bank Check
 
-If `$IDEA_HOME` (or `~/ideas`) exists and `../idea-bank/SKILL.md` is installed, inspect `$IDEA_HOME/bricks/index.md` directly or run offline `idea_search.py <bank> search "<signature>" --type brick --prompt` (no external model server) using the structural signature:
+If `$IDEA_HOME`, `~/ideas`, or `~/.config/idea.config.toml` exists and `../idea-bank/SKILL.md` is installed:
+- Check `ideabank config` once on first use; if `idea.config.toml` is missing, remind the user to run `ideabank config init --yes` (picking BM25-only `--no-embeddings` or an embedding model to fetch with `ideabank download`) before embedding.
+- Inspect `$IDEA_HOME/bricks/index.md` directly or run `ideabank search "<signature>" --type brick -k 15` (falling back to offline `idea_search.py <bank> search "<signature>" --type brick --prompt`) using the structural signature:
 - Badge matching nodes/sub-bricks with `In Bank (<slug>)`.
 - Surface unbanked **migration-gap** twins (`Unbanked Twin`) directly in the brief and atlas.
 - Never write, edit, or commit files in `$IDEA_HOME` automatically unless the user explicitly asks to mine or forge them.

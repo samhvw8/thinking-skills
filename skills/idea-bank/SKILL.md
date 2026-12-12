@@ -59,8 +59,9 @@ create the file.
 
 Resolve the root once per session, in this order:
 
-1. `$IDEA_HOME`, when it is set.
-2. `~/ideas`.
+1. `ideabank config` (`~/.config/idea.config.toml` or local `idea.config.toml`), when configured.
+2. `$IDEA_HOME`, when it is set (overrides `idea.config.toml`).
+3. `~/ideas`.
 
 Create the root and the layout below on first use. When the root came from a
 default, tell the owner once which path you use. Never write bank files anywhere else,
@@ -140,24 +141,48 @@ other file's `migrations` and `cards`, and leave the removed file as
 
 ## Search the bank
 
+### First-time search & embedding setup (`idea.config.toml`)
+
+Before searching or embedding the bank for the first time, run `ideabank config` (or check whether `~/.config/idea.config.toml` exists). If no `idea.config.toml` is configured yet, remind the user once and ask them to pick:
+
+1. **Use local semantic embeddings (`enabled = true`) or BM25-only (`enabled = false`, zero download)?**
+   - BM25-only: `ideabank config init --no-embeddings --yes` (creates `~/.config/idea.config.toml` with `enabled = false`, `mode = "bm25"`).
+   - Hybrid BM25 + semantic embeddings: pick one of the three local models below, then run:
+     ```bash
+     ideabank config init --model <chosen> --yes
+     ideabank download --model <chosen>
+     ideabank embed
+     ```
+2. **Which model to use and download** (run `ideabank config` to see which ones are already `[cached]`):
+
+| Model flag | Repo | Disk | Dim | Trade-off |
+|---|---|---:|---:|---|
+| `e5-small` | `intfloat/multilingual-e5-small` | ~471 MB | 384 | Fastest, smallest, 512-token context |
+| `gemma-300m` | `unsloth/embeddinggemma-300m` *(or `google/embeddinggemma-300m`)* | ~1.21 GB | 768 | Balanced bidirectional, 2K context, strong clustering |
+| `qwen3-0.6b` | `Qwen/Qwen3-Embedding-0.6B` | ~1.19 GB | 1024 | Highest quality, instruction `--prompt`, 2K default cap (`bf16`) |
+
+After setup, run:
+
 ```bash
-uv run <this skill's folder>/scripts/idea_search.py <bank-root> index                    # write JSON summary cache
-uv run <this skill's folder>/scripts/idea_search.py <bank-root> search "<text>" --type brick [--prompt]
+ideabank search "<text>" --type brick -k 30
+ideabank like <brick> --other-fields
+ideabank cluster --type brick --auto --dedup
+ideabank embed                                # incremental sha256 cache update
+```
+
+`search` runs hybrid Reciprocal Rank Fusion over Snowball-stemmed BM25 and local `candle-embeddings` (`emeans::knn` cosine similarity) when `embed.enabled = true`, or instant pure BM25 when `embed.enabled = false`. Vectors live in `<bank-root>/.index/ideabank/<model>/` (git-ignored derived data).
+
+When `ideabank` is not installed, fall back to the pure-Python stdlib script:
+
+```bash
+uv run <this skill's folder>/scripts/idea_search.py <bank-root> index
+uv run <this skill's folder>/scripts/idea_search.py <bank-root> search "<text>" --type brick --prompt
 uv run <this skill's folder>/scripts/idea_search.py <bank-root> like <brick> --other-fields
 ```
 
-`search` runs offline using pure-Python BM25 plus subword char-4gram TF-IDF cosine
-across multi-view chunks (signature, gloss, names per field, migrations; card layers
-and rows) with zero external model servers or numeric libraries. `like` ranks bricks
-by structural signature similarity and shows topic overlap and shared fields beside
-it. The JSON summary cache lives in `<bank-root>/.index/`, which is git-ignored
-derived data.
+Pass `idea_search.py ... --prompt` whenever you want a shuffled candidate packet (gloss, signature, `fails_when`) for in-agent structural judging without calling external LLM APIs (`--graph` adds Personalized PageRank over links).
 
-The list is a shortlist, not an answer. Judge each candidate by structure before you
-link or merge it: read at least the top 10–30 candidates, or pass `--prompt` to emit
-a shuffled candidate packet (gloss, signature, `fails_when`) so the active agent
-ranks and categorizes candidates in-context without calling external LLM APIs.
-`--graph` adds Personalized PageRank over the links.
+The list is a shortlist, not an answer. Judge each candidate by structure before you link or merge it: read at least the top 10–30 candidates.
 
 ## Run the index
 
@@ -198,7 +223,8 @@ The bank sits inside a git repo (often the repo of a knowledge bundle). After a
 session that changed bank files:
 
 1. Regenerate the link views: `idea_index.py <bank-root> --write`, then
-   refresh the search cache: `idea_search.py <bank-root> index`.
+   refresh the search index: `ideabank embed <bank-root>` (no-op if `embed.enabled = false`
+   in `idea.config.toml`) or `idea_search.py <bank-root> index` if using the Python fallback.
 2. Validate with the OKF validator (the `validate` skill, when installed):
    `uv run <validate skill folder>/scripts/okf_validate.py <bundle-root> --strict`.
 3. Stage only bank paths and the bundle `log.md`: `git -C <repo> add <bank-root> <bundle>/log.md`.
@@ -212,8 +238,8 @@ create a repo yourself.
 
 - `references/schema.md`: every type's frontmatter and body template, the gem
   taxonomy, the unpopularity diagnosis and the mutation operators.
-- `scripts/idea_search.py`: offline BM25 + char-4gram TF-IDF search;
-  `scripts/test_idea_search.py` tests it on the fixture bank.
+- `ideabank` CLI: local Rust BM25 + `candle-embeddings` + `emeans` clustering;
+  `scripts/idea_search.py` and `scripts/test_idea_search.py` provide the pure-Python fallback.
 - `scripts/idea_deal.py`: deals a hand (bricks, lenses, moves) for idea-forge's
   deal mode; `scripts/test_idea_deal.py` tests it.
 - `scripts/idea_index.py`: the index; `scripts/test_idea_index.py` and
