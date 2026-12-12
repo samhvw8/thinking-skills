@@ -39,8 +39,8 @@ State the **job-level structural signature** stripped of home-field jargon so di
 
 ### Optional Read-Only `$IDEA_HOME` Bank Check
 
-If `$IDEA_HOME`, `~/ideas`, or `~/.config/idea.config.toml` exists and `../idea-bank/SKILL.md` is installed (non-blocking — proceed even with zero CLI tools by reading `$IDEA_HOME/bricks/index.md` and `bricks/*.md` directly):
-- If `ideabank` is missing from `PATH` (`command -v ideabank`), note once that they can optionally install it (`mise use -g 'cargo:samhvw8/ideabank@branch:main'` or `cargo install --git https://github.com/samhvw8/ideabank`), then continue with `idea_search.py` or direct file reads.
+If `$IDEA_HOME`, `~/ideas`, or `~/.config/idea.config.toml` exists and `../idea-bank/SKILL.md` is installed (non-blocking — if `ideabank` and `uv` are both missing, fall back to `rg -i -l "<term1>|<term2>" $IDEA_HOME/bricks`, built-in Grep, and `$IDEA_HOME/bricks/index.md`):
+- If `ideabank` is missing from `PATH` (`command -v ideabank`), note once that they can optionally install it (`mise use -g 'cargo:samhvw8/ideabank@branch:main'` or `cargo install --git https://github.com/samhvw8/ideabank`), then continue with `idea_search.py` or `rg` (ripgrep) + `bricks/index.md`.
 - If `ideabank` is present and `idea.config.toml` is missing (`ideabank config`), mention once they can run `ideabank config init --yes` (BM25-only `--no-embeddings` or a model + `ideabank download`) while continuing with `ideabank search --mode bm25`.
 - Inspect `$IDEA_HOME/bricks/index.md` directly or run `ideabank search "<signature>" --type brick -k 15` (or `idea_search.py <bank> search "<signature>" --type brick --prompt`) using the structural signature:
 - Badge matching nodes/sub-bricks with `In Bank (<slug>)`.

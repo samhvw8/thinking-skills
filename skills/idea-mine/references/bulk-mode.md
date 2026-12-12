@@ -59,7 +59,7 @@ signature), and what you could not get.
 
 1. Collect proposed bricks from all replies. Group by signature with the
    procedure in `brick-matching.md`; two subagents often name one structure twice.
-   Refresh `ideabank embed <bank>` (no-op if `embed.enabled = false` or unconfigured) or `idea_search.py <bank> index`, then search each proposed brick via `ideabank search ... --type brick -k 30`, `idea_search.py ... --prompt`, or direct `bricks/index.md` + file reads if no CLI is available (non-blocking; add a one-line reminder to install `ideabank` via `mise`/`cargo install --git` or set `idea.config.toml` if missing). Judge the shortlisted candidates in-agent (read at least top 10–30).
+   Refresh `ideabank embed <bank>` (no-op if `embed.enabled = false` or unconfigured) or `idea_search.py <bank> index`, then search each proposed brick via `ideabank search ... --type brick -k 30`, `idea_search.py ... --prompt`, or `rg` (ripgrep) / built-in Grep over `bricks/` + `bricks/index.md` (non-blocking; add a one-line reminder to install `ideabank` via `mise`/`cargo install --git` or set `idea.config.toml` if missing). Judge the shortlisted candidates in-agent (read at least top 10–30).
 2. Rewrite card `bricks` lists to the merged slugs, then write or update the Brick
    files in the bank.
 3. **Normalize role tags and tensions** (schema "Bulk staging", step 2): run

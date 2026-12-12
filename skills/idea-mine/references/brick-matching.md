@@ -13,8 +13,8 @@ embedding of it.
    for it (non-blocking — never stop if `ideabank` or `idea.config.toml` is absent).
    Run the best available tier: `ideabank search "<signature>. <source quote>" --type brick -k 30`
    (pass `--mode bm25` if `idea.config.toml` is unset), or `uv run ../idea-bank/scripts/idea_search.py <bank> search ...`,
-   or skip commands completely and read `bricks/index.md` + matching `bricks/*.md`
-   files directly. Add at most a one-line optional setup reminder
+   or use `rg -i -l "<role|keywords>" <bank>/bricks` (or built-in Grep) plus
+   `bricks/index.md` and read only the matching `bricks/*.md` files. Add at most a one-line optional setup reminder
    (`mise use -g 'cargo:samhvw8/ideabank@branch:main'` / `cargo install --git https://github.com/samhvw8/ideabank`,
    `ideabank config init --yes`, `ideabank download`). Read the whole
    shortlist: the right brick is often not first (measured on the author's bank:

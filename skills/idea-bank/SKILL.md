@@ -145,7 +145,7 @@ Never block or stop a task because `ideabank`, `idea.config.toml`, or `uv` is mi
 
 1. **Tier 1 — `ideabank` on `PATH`:** use `ideabank search`, `ideabank like`, `ideabank cluster`, and `ideabank embed`. If `idea.config.toml` is missing (`ideabank config`), remind the user once that they can choose BM25-only vs an embedding model (`ideabank config init --no-embeddings --yes` or `ideabank config init --model <chosen> --yes` + `ideabank download`) and continue right away with `ideabank search "<text>" --mode bm25`.
 2. **Tier 2 — no `ideabank` binary (`uv` available):** remind the user once that they can optionally install `ideabank` (`mise use -g 'cargo:samhvw8/ideabank@branch:main'` or `cargo install --git https://github.com/samhvw8/ideabank`) and immediately run `uv run <this skill's folder>/scripts/idea_search.py <bank-root> ...`.
-3. **Tier 3 — no CLI / no command execution:** skip commands completely — read `<bank-root>/bricks/index.md` (glosses, fields, shared roles), scan matching `bricks/*.md` / `cards/*.md` directly, and judge `# Signature` slots in-context.
+3. **Tier 3 — neither `ideabank` nor `uv` (ripgrep / built-in Grep fallback):** search `<bank-root>/bricks` and `<bank-root>/cards` with `rg` (`rg -i -l "word1|word2" <bank-root>/bricks` and `rg -n -C 2 "<term>" <bank-root>/bricks`, or the harness's built-in Grep / `grep -rn` if `rg` is absent) alongside `<bank-root>/bricks/index.md`, then read only matching files to judge `# Signature` slots in-context.
 
 ### First-time setup reference (`idea.config.toml`)
 
