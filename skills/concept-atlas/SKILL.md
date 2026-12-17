@@ -74,7 +74,7 @@ Generate one self-contained offline HTML file (`<!doctype html>`, zero external 
 4. **Taxonomy Tree / Mindmap (SVG):** Collapsible parent-child hierarchy with field badges and problem tags.
 5. **Bridges & 2-Field Combiner (HTML):** Filterable cross-field bridge cards plus an interactive **2-Field Combiner & Question Builder** (`Sub-Brick` + `Operator` + `Target Field` -> live spark question, likely break point, and one-click copyable `idea-forge` prompt).
 
-Wire a **Node Inspector Drawer** across every view plus **Download SVG** and **Copy Mermaid** buttons, keeping the top-right corner clear of fixed controls. Verify the rendered HTML visually in a browser or headless screenshot whenever browser tools are available.
+Wire a **Node Inspector Drawer** across every view plus **Download SVG** and **Copy Mermaid** buttons, keeping the top-right corner clear of fixed controls. Verify the rendered HTML visually in a browser or headless screenshot whenever browser tools are available. When a standalone static SVG, PNG, Excalidraw, or Drafft.ink export is preferred over the 5-view HTML atlas, render a `patternmap` diagram via `eleganchart` (`--preset pattern` or `--preset pattern-ink`).
 
 ## Step 5: Idea-Work Handoff (`idea-forge` and `idea-mine`)
 
